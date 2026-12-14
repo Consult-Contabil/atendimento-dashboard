@@ -1,8 +1,10 @@
 const live = (() => {
-  const enabled = !!window.__TAURI__?.core && typeof desktop !== 'undefined';
+  const mode = typeof desktop !== 'undefined' ? desktop.mode : null;
+  const enabled = mode === 'desktop' || mode === 'web';
+  const isWeb = mode === 'web';
   const CAPACITY_DEFAULT = 8;
   let data, timer, busy = false, signedIn = false;
-  let refreshMs = 60_000;
+  let refreshMs = isWeb ? 30_000 : 60_000;
   let lastRefreshAt = null;
 
   const setCoverage = (text, show = false) => {
@@ -12,12 +14,18 @@ const live = (() => {
 
   function controls() {
     $('welcome').hidden = !!data;
-    $('onvio-login').textContent = signedIn ? 'Tentar novamente' : 'Entrar com Onvio';
-    $('onvio-login').disabled = busy;
+    if (isWeb) {
+      $('onvio-login').hidden = true;
+      $('signout').hidden = true;
+    } else {
+      $('onvio-login').hidden = false;
+      $('onvio-login').textContent = signedIn ? 'Tentar novamente' : 'Entrar com Onvio';
+      $('onvio-login').disabled = busy;
+      $('signout').hidden = !signedIn;
+      $('signout').disabled = busy;
+    }
     $('connect').hidden = !data;
     $('connect').disabled = busy;
-    $('signout').hidden = !signedIn;
-    $('signout').disabled = busy;
     const navTv = $('nav-tv');
     if (navTv) navTv.disabled = !data;
     for (const node of document.querySelectorAll('#kpis,#alerts,.workspace,#sectors')) node.hidden = !data;
@@ -25,15 +33,17 @@ const live = (() => {
 
   function init() {
     $('connection').hidden = false;
-    $('source-label').innerHTML = '<i></i> Gestta Messenger';
+    $('source-label').innerHTML = isWeb ? '<i></i> Gestta Messenger · Web' : '<i></i> Gestta Messenger';
     $('source-label').className = 'pill green';
     $('as-of').textContent = '';
     $('as-of').removeAttribute('datetime');
     $('priority').hidden = true;
     $('connect').addEventListener('click', () => refresh());
-    $('onvio-login').addEventListener('click', () => refresh(signedIn ? 'read' : 'login'));
-    $('signout').addEventListener('click', () => refresh('logout'));
-    refresh('start');
+    if (!isWeb) {
+      $('onvio-login').addEventListener('click', () => refresh(signedIn ? 'read' : 'login'));
+      $('signout').addEventListener('click', () => refresh('logout'));
+    }
+    refresh(isWeb ? 'read' : 'start');
   }
 
   function clearSession() {
@@ -50,16 +60,16 @@ const live = (() => {
     if (typeof tv !== 'undefined' && tv.isActive()) tv.close();
   }
 
-  function scheduleNext() {
+  function scheduleNext(delayMs = refreshMs) {
     clearTimeout(timer);
-    if (signedIn) timer = setTimeout(() => refresh('read'), refreshMs);
+    if (isWeb || signedIn) timer = setTimeout(() => refresh('read'), delayMs);
   }
 
   function setRefreshInterval(ms) {
     const next = Number(ms);
     if (!Number.isFinite(next) || next < 15_000) return;
     refreshMs = next;
-    if (!busy && signedIn) scheduleNext();
+    if (!busy && (isWeb || signedIn)) scheduleNext();
   }
 
   async function refresh(action = 'read') {
@@ -68,6 +78,39 @@ const live = (() => {
     clearTimeout(timer);
     controls();
     try {
+      if (isWeb) {
+        if (!data) setCoverage('Conectando ao painel web…', true);
+        const payload = await desktop.webSnapshot();
+        if (!payload?.ready || !payload.snapshot) {
+          if (!data) {
+            $('welcome-message').textContent = 'Aguardando a primeira leitura do ContábilPulse no computador de origem. A tela atualiza automaticamente.';
+            setCoverage('Conectado · aguardando dados do painel desktop…', true);
+          } else {
+            setCoverage('Aguardando dados atualizados do computador de origem…', true);
+          }
+          scheduleNext(10_000);
+          return;
+        }
+        data = payload.snapshot;
+        lastRefreshAt = Date.now();
+        $('as-of').dateTime = data.asOf;
+        const clockText = new Date(data.asOf).toLocaleTimeString('pt-BR', {
+          timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit'
+        });
+        $('as-of').textContent = 'Atualização web · ' + clockText;
+        if (Number.isFinite(payload.publishedAt) && Date.now() - payload.publishedAt > 5 * 60_000) {
+          const minsAgo = Math.max(1, Math.round((Date.now() - payload.publishedAt) / 60_000));
+          setCoverage('Última leitura recebida há ' + minsAgo + ' min. Verifique se o ContábilPulse está aberto no computador de origem.', true);
+        } else if (data.incomplete) {
+          setCoverage('Histórico indisponível em ' + data.incomplete + ' conversa(s).', true);
+        } else {
+          setCoverage('', false);
+        }
+        scheduleNext();
+        if (typeof tv !== 'undefined') tv.onDataUpdated();
+        return;
+      }
+
       if (action === 'logout') {
         await desktop.invoke('logout');
         clearSession();
@@ -90,9 +133,15 @@ const live = (() => {
       data = await desktop.snapshot(
         (i, total) => setCoverage('Conferindo históricos · ' + i + ' de ' + total, true),
         firstList => {
-          if (!data) { data = firstList; controls(); render(); }
+          if (!data) {
+            data = firstList;
+            desktop.publish?.(firstList);
+            controls();
+            render();
+          }
         }
       );
+      desktop.publish?.(data);
       lastRefreshAt = Date.now();
       $('as-of').dateTime = data.asOf;
       const clockText = new Date(data.asOf).toLocaleTimeString('pt-BR', {
@@ -107,6 +156,16 @@ const live = (() => {
       scheduleNext();
       if (typeof tv !== 'undefined') tv.onDataUpdated();
     } catch (error) {
+      if (isWeb) {
+        const message =
+          error.status === 401 || error.status === 403
+            ? 'Sessão de acesso expirada. Recarregue a página para entrar novamente.'
+            : (error.message || 'Não foi possível atualizar o painel web.');
+        setCoverage(message + (data ? ' Exibindo a última leitura confirmada.' : ''), true);
+        if (!data) $('welcome-message').textContent = message;
+        if (error.status !== 401 && error.status !== 403) scheduleNext();
+        return;
+      }
       if (error.status === 401 || error.status === 403) clearSession();
       const message =
         error.status === 401 ? (error.message || 'Sessão expirada. Entre novamente no Onvio.') :

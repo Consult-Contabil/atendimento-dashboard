@@ -11,6 +11,9 @@ use url::Url;
 const ONVIO: &str = "https://onvio.com.br/";
 const API: &str = "https://api.gestta.com.br";
 const LOGIN: &str = "onvio-login";
+#[cfg(target_os = "macos")]
+const ONVIO_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36";
+#[cfg(not(target_os = "macos"))]
 const ONVIO_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.3856.62 Safari/537.36 Edg/146.0.3856.62";
 struct Session {
     client: Client,
@@ -38,7 +41,7 @@ impl Failure {
     fn disk(_: std::io::Error) -> Self {
         Self::new(
             500,
-            "Não foi possível acessar a sessão no perfil do Windows.",
+            "Não foi possível acessar a sessão no perfil do usuário.",
         )
     }
 }
@@ -222,7 +225,7 @@ async fn open_onvio_login(app: AppHandle, state: State<'_, Session>) -> Result<(
     result
 }
 #[tauri::command]
-async fn sign_out(state: State<'_, Session>) -> Result<()> {
+async fn sign_out(state: State<'_, Session>, web: State<'_, crate::web::WebState>) -> Result<()> {
     let mut current = state.auth.lock().await;
     match fs::remove_file(&state.file) {
         Ok(()) => (),
@@ -230,7 +233,17 @@ async fn sign_out(state: State<'_, Session>) -> Result<()> {
         Err(e) => return Err(Failure::disk(e)),
     }
     *current = None;
+    web.clear().await;
     Ok(())
+}
+#[tauri::command]
+async fn publish_web_snapshot(
+    snapshot: serde_json::Value,
+    web: State<'_, crate::web::WebState>,
+) -> Result<()> {
+    web.publish(snapshot)
+        .await
+        .map_err(|msg| Failure::new(413, &msg))
 }
 fn allowed(path: &str) -> bool {
     if matches!(
@@ -311,6 +324,9 @@ pub fn run() {
                 .timeout(Duration::from_secs(30))
                 .connect_timeout(Duration::from_secs(15))
                 .build()?;
+            let web_state = crate::web::WebState::new();
+            app.manage(web_state.clone());
+            tauri::async_runtime::spawn(crate::web::serve(app.handle().clone(), web_state));
             app.manage(Session {
                 client,
                 file: dir.join("session.bin"),
@@ -322,7 +338,8 @@ pub fn run() {
             has_session,
             open_onvio_login,
             sign_out,
-            messenger_read
+            messenger_read,
+            publish_web_snapshot
         ])
         .run(tauri::generate_context!())
         .expect("Falha ao iniciar o ContábilPulse");

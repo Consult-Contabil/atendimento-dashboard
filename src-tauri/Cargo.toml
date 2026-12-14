@@ -13,7 +13,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "nat
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
-tokio = {version="1",features= ["time", "sync"] }
+tokio = {version="1",features= ["time", "sync", "net", "io-util"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = {version="0.61",features= ["Win32_Security_Cryptography", "Win32_Foundation"] }
