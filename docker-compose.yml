@@ -7,7 +7,7 @@ services:
       dockerfile: Dockerfile
     image: contabilpulse-web:latest
     container_name: contabilpulse-web
-    user: "10002:10002"
+    user: "${APP_UID:-999}:${APP_GID:-999}"
     environment:
       PORT: "4318"
       HEALTH_PORT: "4319"
@@ -22,7 +22,7 @@ services:
       DIRECTORY_TTL_SECONDS: ${DIRECTORY_TTL_SECONDS:-3600}
     volumes:
       # Monta o diretório (não o arquivo) para acompanhar trocas atômicas (mv/rename) do refresh-uds.sh.
-      - ${ONVIO_TOKEN_DIR:-/var/lib/dominio/atendimento}:/run/onvio:ro
+      - ${ONVIO_TOKEN_DIR:-/var/lib/dominio/shared}:/run/onvio:ro
     read_only: true
     tmpfs:
       - /tmp:size=16m,mode=1777
@@ -60,4 +60,4 @@ services:
 
 secrets:
   tunnel_token:
-    file: ${CLOUDFLARED_TOKEN_FILE:-/var/lib/dominio/atendimento/tunnel.token}
+    file: ${CLOUDFLARED_TOKEN_FILE:-./secrets/tunnel.token}

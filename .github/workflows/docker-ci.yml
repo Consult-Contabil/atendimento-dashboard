@@ -49,20 +49,20 @@ jobs:
             exit 1
           fi
 
-      - name: Test hardened production container and 0400/0500 UID 10002 uds.token mount
+      - name: Test hardened production container and existing VPS 0600 UID 999 uds.token mount
         run: |
           sudo mkdir -p /tmp/onvio-ci
           printf 'synthetic-ci-uds-token\n' | sudo tee /tmp/onvio-ci/uds.token >/dev/null
-          sudo chown -R 10002:10002 /tmp/onvio-ci
-          sudo chmod 500 /tmp/onvio-ci
-          sudo chmod 400 /tmp/onvio-ci/uds.token
+          sudo chown -R 999:999 /tmp/onvio-ci
+          sudo chmod 700 /tmp/onvio-ci
+          sudo chmod 600 /tmp/onvio-ci/uds.token
 
           docker run -d --name contabilpulse-ci-prod \
             --read-only \
             --tmpfs /tmp:size=16m,mode=1777 \
             --cap-drop=ALL \
             --security-opt no-new-privileges:true \
-            --user 10002:10002 \
+            --user 999:999 \
             -v /tmp/onvio-ci:/run/onvio:ro \
             -e CF_ACCESS_TEAM_DOMAIN=ci.cloudflareaccess.com \
             -e CF_ACCESS_AUD=ci-aud \
@@ -83,7 +83,7 @@ jobs:
             const assert = require('node:assert/strict');
             const fs = require('node:fs');
             (async () => {
-              assert.equal(process.getuid(), 10002);
+              assert.equal(process.getuid(), 999);
               assert.equal(fs.readFileSync('/run/onvio/uds.token', 'utf8').trim(), 'synthetic-ci-uds-token');
               assert.throws(() => fs.writeFileSync('/run/onvio/write-test', 'nope'));
 

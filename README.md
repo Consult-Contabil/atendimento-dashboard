@@ -49,7 +49,7 @@ Abrir [index.html](index.html) diretamente no navegador carrega dados fictícios
 ---
 
 ### Serviço Web 24/7 em Docker (VPS — modo principal)
-- **Container isolado (`Dockerfile` + `docker-compose.yml`):** servidor Node.js 22 sem dependências externas que consome o `uds.token` mantido na VPS pelo `dominio-collector` / `refresh-uds.sh` (montado por diretório em `/run/onvio:ro`, UID `10002`, sem publicar portas para a internet).
+- **Container isolado (`Dockerfile` + `docker-compose.yml`):** servidor Node.js 22 sem dependências externas que consome diretamente o `/var/lib/dominio/shared/uds.token` já mantido na VPS pelo `dominio-collector` / `refresh-uds.sh` (montado por diretório em `/run/onvio:ro`, `APP_UID=999` / `APP_GID=999` por padrão e configurável via `.env`, sem alterar `dominio-data-platform` e sem publicar portas para a internet).
 - **Coleta centralizada:** único loop periódico em memória (`2 min` em horário comercial `08h–18h` seg.–sex. e `15 min` fora do expediente, com *backoff* exponencial em `429`/`5xx` e recarga horária de departamentos/usuários).
 - **Camada de proteção web (3 camadas):** Cloudflare Access na borda (`@consultcontabil.com`), verificação Access no túnel `cloudflared` (`--token-file`) e validação obrigatória de assinatura RS256 do JWT `Cf-Access-Jwt-Assertion` / `CF_Authorization` (JWKS) em todas as rotas da aplicação (`/` , `/assets/*`, `/api/snapshot`). O *healthcheck* interno do Docker roda apenas no loopback `127.0.0.1:4319/health`.
 
@@ -94,8 +94,8 @@ Abrir [index.html](index.html) diretamente no navegador carrega dados fictícios
 ## Execução em Docker (VPS e local)
 
 ### Produção na VPS
-1. Provisione no host (fora do Git) o diretório dedicado do `uds.token` (`0500` e `0400` para UID/GID `10002`) alimentado pelo `refresh-uds.sh` do `dominio-data-platform`, e o arquivo do token do túnel (`0400`).
-2. Copie `.env.example` para `.env` e preencha `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ONVIO_TOKEN_DIR` e `CLOUDFLARED_TOKEN_FILE`.
+1. Confirme no host que `/var/lib/dominio/shared/uds.token` existe (`0600` para `999:999`) e coloque o token do túnel `contabilpulse-onvio` em um arquivo protegido (ex.: `./secrets/tunnel.token`, `chmod 400`, fora do Git). Nenhuma alteração em `dominio-data-platform` é necessária.
+2. Copie `.env.example` para `.env` e preencha `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `CLOUDFLARED_TOKEN_FILE` (e ajuste `ONVIO_TOKEN_DIR` / `APP_UID` / `APP_GID` apenas se quiser apontar para outro diretório).
 3. Suba a pilha sem publicar nenhuma porta no host:
    ```bash
    docker compose up -d --build
