@@ -1,0 +1,20 @@
+# Override apenas para validação local em Docker (sem Cloudflare Tunnel e sem Cloudflare Access).
+# Uso: docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+services:
+  app:
+    ports:
+      - "127.0.0.1:4318:4318"
+    environment:
+      DEV_DISABLE_AUTH: "true"
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-local.cloudflareaccess.com}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-local-dev}
+    volumes:
+      - ${ONVIO_TOKEN_DIR:-./.local-onvio}:/run/onvio:ro
+
+  cloudflared:
+    profiles:
+      - tunnel
+
+secrets:
+  tunnel_token:
+    file: ./.env.example

@@ -5,14 +5,18 @@ const desktop = (() => {
       const response = await fetch('/api/snapshot', {
         cache: 'no-store',
         credentials: 'same-origin',
+        redirect: 'manual',
         headers: {Accept: 'application/json'}
       });
+      if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+        throw Object.assign(new Error('Sessão de acesso expirada.'), {status: 401, authExpired: true});
+      }
       if (response.status === 401 || response.status === 403) {
-        throw Object.assign(new Error('Sessão de acesso expirada.'), {status: response.status});
+        throw Object.assign(new Error('Sessão de acesso expirada.'), {status: response.status, authExpired: true});
       }
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
-        throw Object.assign(new Error('Autenticação necessária no navegador.'), {status: 401});
+        throw Object.assign(new Error('Autenticação necessária no navegador.'), {status: 401, authExpired: true});
       }
       if (!response.ok) {
         throw Object.assign(new Error('Falha ao consultar o painel web (HTTP ' + response.status + ').'), {status: response.status});

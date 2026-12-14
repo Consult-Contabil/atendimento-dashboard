@@ -443,7 +443,13 @@ const tv = (() => {
 
     if (live.enabled) {
       const sel = $('tv-refresh');
-      if (sel) sel.value = String(live.getRefreshState().refreshMs || 60_000);
+      const label = $('tv-refresh-label');
+      const isWebMode = typeof desktop !== 'undefined' && desktop.mode === 'web';
+      if (sel) {
+        sel.hidden = isWebMode;
+        if (!isWebMode) sel.value = String(live.getRefreshState().refreshMs || 60_000);
+      }
+      if (label) label.textContent = isWebMode ? 'Painel' : 'Dados';
     }
 
     syncPauseButton();
@@ -474,7 +480,7 @@ const tv = (() => {
     if (document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {});
     }
-    if (live.enabled) {
+    if (live.enabled && (typeof desktop === 'undefined' || desktop.mode !== 'web')) {
       live.setRefreshInterval(60_000);
     }
   }

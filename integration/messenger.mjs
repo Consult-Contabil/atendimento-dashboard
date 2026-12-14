@@ -248,7 +248,7 @@ function displayRow(item, history, now, directory) {
     replies:history.replies.filter(today).map(({duration,agent,agentId})=>({duration,agent,agentId}))};
 }
 
-async function loadDirectory(get) {
+async function loadDirectory(get, {throwOnError = false} = {}) {
   const departmentById = new Map();
   try {
     const deptBody = await get('/messenger-admin/company/department?limit=200');
@@ -258,7 +258,7 @@ async function loadDirectory(get) {
       if (typeof id === 'string' && id && name) departmentById.set(id, name);
     }
   } catch (error) {
-    if (error?.status === 401 || error?.name === 'AbortError') throw error;
+    if (throwOnError || error?.status === 401 || error?.name === 'AbortError') throw error;
   }
 
   const userById = new Map();
@@ -281,7 +281,7 @@ async function loadDirectory(get) {
       userById.set(id, {id, name, sector});
     }
   } catch (error) {
-    if (error?.status === 401 || error?.name === 'AbortError') throw error;
+    if (throwOnError || error?.status === 401 || error?.name === 'AbortError') throw error;
   }
 
   return {departmentById, userById};
@@ -315,13 +315,28 @@ function buildStaff(rows, directory) {
   return [...staffMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
-export function createReader() {
+export function createReader(options = {}) {
+  const {directoryTtlMs = 60 * 60_000} = options;
   let cache = new Map();
   let directory = null;
+  let directoryLoadedAt = null;
   return async function snapshot(get, now = Date.now(), progress = () => {}, onList) {
     const identity = await get('/messenger-admin/auth/me');
     if (typeof identity?._id !== 'string' || !identity._id) throw new Error('Identidade do Messenger não confirmada.');
-    directory ??= await loadDirectory(get);
+    const directoryExpired =
+      !directory ||
+      (Number.isFinite(directoryTtlMs) &&
+        directoryTtlMs > 0 &&
+        directoryLoadedAt !== null &&
+        now - directoryLoadedAt >= directoryTtlMs);
+    if (directoryExpired) {
+      try {
+        directory = await loadDirectory(get, {throwOnError: Boolean(directory)});
+        directoryLoadedAt = now;
+      } catch (error) {
+        if (!directory || error?.status === 401 || error?.name === 'AbortError') throw error;
+      }
+    }
     const body = await get('/attendance-core/conversation/attendance/all');
     if (!Array.isArray(body)) throw new Error('Formato da lista de atendimentos desconhecido.');
     const items = new Map();

@@ -6,6 +6,21 @@ const live = (() => {
   let data, timer, busy = false, signedIn = false;
   let refreshMs = isWeb ? 30_000 : 60_000;
   let lastRefreshAt = null;
+  let consecutiveWebFailures = 0;
+
+  function tryWebReload() {
+    const key = 'contabilpulse:last-reload-at';
+    const now = Date.now();
+    try {
+      const last = Number(sessionStorage.getItem(key));
+      if (Number.isFinite(last) && now - last < 60_000) return false;
+      sessionStorage.setItem(key, String(now));
+    } catch {
+      // Ignore storage errors (e.g. restricted webview/private mode).
+    }
+    window.location.reload();
+    return true;
+  }
 
   const setCoverage = (text, show = false) => {
     $('coverage').textContent = text;
@@ -81,12 +96,13 @@ const live = (() => {
       if (isWeb) {
         if (!data) setCoverage('Conectando ao painel web…', true);
         const payload = await desktop.webSnapshot();
+        consecutiveWebFailures = 0;
         if (!payload?.ready || !payload.snapshot) {
           if (!data) {
-            $('welcome-message').textContent = 'Aguardando a primeira leitura do ContábilPulse no computador de origem. A tela atualiza automaticamente.';
-            setCoverage('Conectado · aguardando dados do painel desktop…', true);
+            $('welcome-message').textContent = 'Aguardando a primeira leitura do serviço ContábilPulse. A tela atualiza automaticamente.';
+            setCoverage('Conectado · aguardando primeira leitura do servidor de coleta…', true);
           } else {
-            setCoverage('Aguardando dados atualizados do computador de origem…', true);
+            setCoverage('Aguardando dados atualizados do servidor de coleta…', true);
           }
           scheduleNext(10_000);
           return;
@@ -98,9 +114,20 @@ const live = (() => {
           timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit'
         });
         $('as-of').textContent = 'Atualização web · ' + clockText;
-        if (Number.isFinite(payload.publishedAt) && Date.now() - payload.publishedAt > 5 * 60_000) {
-          const minsAgo = Math.max(1, Math.round((Date.now() - payload.publishedAt) / 60_000));
-          setCoverage('Última leitura recebida há ' + minsAgo + ' min. Verifique se o ContábilPulse está aberto no computador de origem.', true);
+        const staleAfterMs = Number.isFinite(payload.staleAfterMs) && payload.staleAfterMs > 0
+          ? payload.staleAfterMs
+          : 5 * 60_000;
+        const isExpired = Number.isFinite(payload.publishedAt) && Date.now() - payload.publishedAt > staleAfterMs;
+        if (payload.stale === true || isExpired) {
+          const minsAgo = Number.isFinite(payload.publishedAt)
+            ? Math.max(1, Math.round((Date.now() - payload.publishedAt) / 60_000))
+            : null;
+          setCoverage(
+            minsAgo !== null
+              ? 'Última leitura confirmada há ' + minsAgo + ' min. O servidor de coleta está tentando atualizar.'
+              : 'Os dados exibidos podem estar desatualizados. O servidor de coleta está tentando atualizar.',
+            true
+          );
         } else if (data.incomplete) {
           setCoverage('Histórico indisponível em ' + data.incomplete + ' conversa(s).', true);
         } else {
@@ -157,13 +184,17 @@ const live = (() => {
       if (typeof tv !== 'undefined') tv.onDataUpdated();
     } catch (error) {
       if (isWeb) {
-        const message =
-          error.status === 401 || error.status === 403
-            ? 'Sessão de acesso expirada. Recarregue a página para entrar novamente.'
-            : (error.message || 'Não foi possível atualizar o painel web.');
+        consecutiveWebFailures++;
+        const needsReauth = error.authExpired === true || error.status === 401 || error.status === 403;
+        if (needsReauth || consecutiveWebFailures >= 3) {
+          if (tryWebReload()) return;
+        }
+        const message = needsReauth
+          ? 'Sessão de acesso expirada. Recarregue a página para entrar novamente.'
+          : (error.message || 'Não foi possível atualizar o painel web.');
         setCoverage(message + (data ? ' Exibindo a última leitura confirmada.' : ''), true);
         if (!data) $('welcome-message').textContent = message;
-        if (error.status !== 401 && error.status !== 403) scheduleNext();
+        scheduleNext();
         return;
       }
       if (error.status === 401 || error.status === 403) clearSession();

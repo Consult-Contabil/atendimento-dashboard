@@ -1,0 +1,63 @@
+name: contabilpulse
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: contabilpulse-web:latest
+    container_name: contabilpulse-web
+    user: "10002:10002"
+    environment:
+      PORT: "4318"
+      HEALTH_PORT: "4319"
+      HOST: "0.0.0.0"
+      HEALTH_HOST: "127.0.0.1"
+      ONVIO_UDS_TOKEN_FILE: /run/onvio/uds.token
+      ONVIO_MESSENGER_AUTH_MODE: ${ONVIO_MESSENGER_AUTH_MODE:-auto}
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:?Set CF_ACCESS_TEAM_DOMAIN}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?Set CF_ACCESS_AUD}
+      POLL_BUSINESS_SECONDS: ${POLL_BUSINESS_SECONDS:-120}
+      POLL_OFFHOURS_SECONDS: ${POLL_OFFHOURS_SECONDS:-900}
+      DIRECTORY_TTL_SECONDS: ${DIRECTORY_TTL_SECONDS:-3600}
+    volumes:
+      # Monta o diretório (não o arquivo) para acompanhar trocas atômicas (mv/rename) do refresh-uds.sh.
+      - ${ONVIO_TOKEN_DIR:-/var/lib/dominio/atendimento}:/run/onvio:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    restart: unless-stopped
+
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.12.0}
+    container_name: contabilpulse-tunnel
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+      - --token-file
+      - /run/secrets/tunnel_token
+    secrets:
+      - tunnel_token
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 64
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+secrets:
+  tunnel_token:
+    file: ${CLOUDFLARED_TOKEN_FILE:-/var/lib/dominio/atendimento/tunnel.token}

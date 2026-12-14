@@ -6,3 +6,8 @@
 /onvio-extension-main.zip
 /desktop/
 *.bin
+*.dpapi
+.env
+.env.*
+!.env.example
+.local-onvio/

@@ -48,10 +48,19 @@ Abrir [index.html](index.html) diretamente no navegador carrega dados fictícios
 
 ---
 
-## Estrutura do projeto
+### Serviço Web 24/7 em Docker (VPS — modo principal)
+- **Container isolado (`Dockerfile` + `docker-compose.yml`):** servidor Node.js 22 sem dependências externas que consome o `uds.token` mantido na VPS pelo `dominio-collector` / `refresh-uds.sh` (montado por diretório em `/run/onvio:ro`, UID `10002`, sem publicar portas para a internet).
+- **Coleta centralizada:** único loop periódico em memória (`2 min` em horário comercial `08h–18h` seg.–sex. e `15 min` fora do expediente, com *backoff* exponencial em `429`/`5xx` e recarga horária de departamentos/usuários).
+- **Camada de proteção web (3 camadas):** Cloudflare Access na borda (`@consultcontabil.com`), verificação Access no túnel `cloudflared` (`--token-file`) e validação obrigatória de assinatura RS256 do JWT `Cf-Access-Jwt-Assertion` / `CF_Authorization` (JWKS) em todas as rotas da aplicação (`/` , `/assets/*`, `/api/snapshot`). O *healthcheck* interno do Docker roda apenas no loopback `127.0.0.1:4319/health`.
+
+### Estrutura do projeto
 
 ```text
 ├── index.html                  # Estrutura do Painel de Atendimento e do Modo TV
+├── Dockerfile                  # Imagem Node 22 Alpine não-root (UID 10002)
+├── docker-compose.yml          # Pilha VPS (app + cloudflared via --token-file, sem portas expostas)
+├── docker-compose.local.yml    # Override para validação local em Docker (127.0.0.1:4318)
+├── .env.example                # Variáveis de ambiente da VPS (CF_ACCESS_*, ONVIO_TOKEN_DIR, etc.)
 ├── assets/
 │   ├── dashboard.css           # Tema claro/noturno, menu lateral, grade Stitch e Modo TV
 │   ├── dashboard.js            # Estado, renderização demo e navegação lateral
@@ -65,45 +74,60 @@ Abrir [index.html](index.html) diretamente no navegador carrega dados fictícios
 ├── integration/
 │   ├── messenger.mjs           # Leitor do Messenger, setores, transferências e assuntos
 │   └── messenger.test.mjs      # Testes unitários da integração (node:test)
+├── server/
+│   ├── index.mjs               # Entrypoint do servidor web Docker 24/7
+│   ├── config.mjs              # Carregamento e validação fail-closed de configuração
+│   ├── access.mjs              # Verificação RS256/JWKS do Cloudflare Access JWT
+│   ├── onvio.mjs               # Leitura de uds.token, troca UDS → Messenger JWT e allowlist GET
+│   ├── poller.mjs              # Polling 2/15 min em cache, backoff exponencial e detecção de novo token
+│   ├── app.mjs                 # Servidor HTTP principal + healthcheck loopback + headers/CSP
+│   ├── healthcheck.mjs         # Sonda HTTP interna do Docker (/health em 127.0.0.1:4319)
+│   └── server.test.mjs         # Testes automatizados do servidor web e auth
 ├── scripts/
-│   ├── prepare-ui.mjs          # Monta dist/ui/ com bridge.js e CSP para o Tauri
-│   └── tunnel.mjs              # Inicia o Cloudflare Tunnel com token protegido por DPAPI
-└── src-tauri/
-    ├── Cargo.toml
-    ├── tauri.conf.json
-    └── src/
-        ├── main.rs             # Ponto de entrada do app desktop
-        ├── session.rs          # SSO Onvio → Gestta → Messenger e proxy somente leitura
-        ├── redirect.rs         # Extração e validação dos redirects HTTPS
-        ├── vault.rs            # Criptografia da sessão com DPAPI (Windows)
-        └── web.rs              # Servidor HTTP somente leitura em 127.0.0.1:4318
+│   ├── prepare-ui.mjs          # Monta dist/ui/ com bridge.js e CSP para o servidor web / Tauri
+│   └── tunnel.mjs              # Túnel local legado para estação Windows
+└── src-tauri/                  # Cliente desktop legado (Windows)
 ```
 
 ---
 
-## Desenvolvimento, testes e build (Windows)
+## Execução em Docker (VPS e local)
+
+### Produção na VPS
+1. Provisione no host (fora do Git) o diretório dedicado do `uds.token` (`0500` e `0400` para UID/GID `10002`) alimentado pelo `refresh-uds.sh` do `dominio-data-platform`, e o arquivo do token do túnel (`0400`).
+2. Copie `.env.example` para `.env` e preencha `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ONVIO_TOKEN_DIR` e `CLOUDFLARED_TOKEN_FILE`.
+3. Suba a pilha sem publicar nenhuma porta no host:
+   ```bash
+   docker compose up -d --build
+   ```
+4. No painel da Cloudflare Zero Trust (`contabilpulse-onvio`), altere a origem do hostname público `https://onvio.consultcontabil.com` de `http://127.0.0.1:4318` para `http://app:4318`, habilite *Protect with Access* com a AUD tag da aplicação e desligue o conector legado da estação Windows (em seguida, faça a rotação do token do túnel).
+5. **Rollback rápido:** reaponte a origem do túnel para `http://127.0.0.1:4318` e reinicie o conector legado.
+
+### Validação local em Docker
+Para testar o container localmente em `http://127.0.0.1:4318` (sem túnel e com `DEV_DISABLE_AUTH=true`), coloque um `uds.token` de teste em `.local-onvio/uds.token` e rode:
+```bash
+docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+```
+
+---
+
+## Desenvolvimento e testes (Node.js / cliente Windows legado)
 
 ### Pré-requisitos
-- **Node.js** (testado com v24+) e `npm install`
-- **Rust** `1.94.0` (`rust-toolchain.toml`)
-- **Visual Studio 2022 Build Tools** com a carga *Desenvolvimento para desktop com C++* (MSVC + Windows SDK) e **WebView2**
+- **Node.js** `22+` (testado com v26+)
+- *(Opcional, apenas para o cliente desktop legado Windows)* **Rust** `1.94.0` (`rust-toolchain.toml`), **Visual Studio 2022 Build Tools** (C++ + Windows SDK) e **WebView2**
 
 ### Comandos
 ```powershell
-# Testes da camada de leitura e classificação (JavaScript)
+# Testes unitários da integração Messenger e do servidor web Docker (Node.js)
 npm test
 
-# Testes de rotas, redirects e cofre DPAPI (Rust)
+# Gerar ativos web em dist/ui/ e iniciar o servidor Node localmente
+npm run prepare:ui
+npm start
+
+# Testes do backend desktop legado (Rust)
 cargo test --manifest-path src-tauri/Cargo.toml
-
-# Rodar em modo desenvolvimento (Tauri)
-npm run dev
-
-# Gerar executável e instalador NSIS para Windows
-npm run build
-
-# Expor o painel Web somente leitura via Cloudflare Tunnel (https://onvio.consultcontabil.com)
-npm run tunnel
 ```
 
 ### Acesso Web seguro (`https://onvio.consultcontabil.com`)

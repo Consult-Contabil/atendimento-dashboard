@@ -102,3 +102,33 @@ test('classifica assuntos em memória sem expor o texto bruto das mensagens',asy
   assert.equal(serialized.includes(secretText), false);
   assert.equal(serialized.includes(prevText), false);
 });
+
+test('recarrega departamentos e usuários após directoryTtlMs e mantém cache anterior em erro transitório',async()=>{
+  let phase = 0;
+  const get = async path => {
+    if (path === '/messenger-admin/auth/me') return {_id:'manager'};
+    if (path.startsWith('/messenger-admin/company/department')) {
+      if (phase === 1) throw Object.assign(new Error('temporary outage'), {status: 503});
+      return {docs: phase === 0 ? [{_id:'dep-1', name:'Fiscal'}] : [{_id:'dep-1', name:'Contábil'}]};
+    }
+    if (path.startsWith('/messenger-admin/company/user')) {
+      return {docs: [{_id:'agent', name:'Consultora', department:'dep-1'}]};
+    }
+    if (path.endsWith('/attendance/all')) {
+      return [{type:'WHATSAPP', company_contact:{_id:'client', name:'Cliente', attendance:segment}, last_message:start}];
+    }
+    return {docs:[start], hasNextPage:false};
+  };
+
+  const read = createReader({directoryTtlMs: 60_000});
+  const first = await read(get, now);
+  assert.equal(first.rows[0].sector, 'Fiscal');
+
+  phase = 1;
+  const duringOutage = await read(get, now + 65_000);
+  assert.equal(duringOutage.rows[0].sector, 'Fiscal');
+
+  phase = 2;
+  const refreshed = await read(get, now + 130_000);
+  assert.equal(refreshed.rows[0].sector, 'Contábil');
+});

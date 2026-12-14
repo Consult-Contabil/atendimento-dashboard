@@ -2,6 +2,6 @@
   "name":"contabilpulse-atendimento",
   "version":"0.3.0",
   "private":true,
-  "scripts":{"dev":"tauri dev","build":"tauri build","test":"node --test integration/messenger.test.mjs","tunnel":"node scripts/tunnel.mjs"},
+  "scripts":{"dev":"tauri dev","build":"tauri build","prepare:ui":"node scripts/prepare-ui.mjs","start":"node server/index.mjs","test":"node --test integration/messenger.test.mjs server/server.test.mjs","tunnel":"node scripts/tunnel.mjs"},
   "devDependencies":{"@tauri-apps/cli":"2.11.4"}
 }

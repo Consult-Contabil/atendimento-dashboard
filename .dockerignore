@@ -1,0 +1,16 @@
+.git/
+node_modules/
+dist/
+src-tauri/
+conta-relatório/
+gestta-app-main/
+referencias/
+onvio-extension-main/
+onvio-extension-main.zip
+desktop/
+*.bin
+*.dpapi
+.env
+.env.*
+!.env.example
+.local-onvio/

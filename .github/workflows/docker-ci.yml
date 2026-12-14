@@ -1,0 +1,156 @@
+name: Docker CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-validate:
+    name: Build and Validate Docker Stack
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run Node.js test suite
+        run: npm test
+
+      - name: Validate Docker Compose configs
+        run: |
+          CF_ACCESS_TEAM_DOMAIN=ci.cloudflareaccess.com \
+          CF_ACCESS_AUD=ci-aud \
+          CLOUDFLARED_TOKEN_FILE=./.env.example \
+            docker compose config -q
+          docker compose -f docker-compose.yml -f docker-compose.local.yml config -q
+
+      - name: Build Docker image
+        run: docker build -t contabilpulse-web:ci .
+
+      - name: Verify fail-closed startup without Access config
+        run: |
+          set +e
+          docker run --rm contabilpulse-web:ci
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "Expected container to fail closed when CF_ACCESS_* vars are missing"
+            exit 1
+          fi
+
+      - name: Test hardened production container and 0400/0500 UID 10002 uds.token mount
+        run: |
+          sudo mkdir -p /tmp/onvio-ci
+          printf 'synthetic-ci-uds-token\n' | sudo tee /tmp/onvio-ci/uds.token >/dev/null
+          sudo chown -R 10002:10002 /tmp/onvio-ci
+          sudo chmod 500 /tmp/onvio-ci
+          sudo chmod 400 /tmp/onvio-ci/uds.token
+
+          docker run -d --name contabilpulse-ci-prod \
+            --read-only \
+            --tmpfs /tmp:size=16m,mode=1777 \
+            --cap-drop=ALL \
+            --security-opt no-new-privileges:true \
+            --user 10002:10002 \
+            -v /tmp/onvio-ci:/run/onvio:ro \
+            -e CF_ACCESS_TEAM_DOMAIN=ci.cloudflareaccess.com \
+            -e CF_ACCESS_AUD=ci-aud \
+            contabilpulse-web:ci
+
+          for i in $(seq 1 15); do
+            if docker exec contabilpulse-ci-prod node /app/server/healthcheck.mjs; then
+              break
+            fi
+            if [ "$i" -eq 15 ]; then
+              docker logs contabilpulse-ci-prod
+              exit 1
+            fi
+            sleep 1
+          done
+
+          docker exec contabilpulse-ci-prod node -e "
+            const assert = require('node:assert/strict');
+            const fs = require('node:fs');
+            (async () => {
+              assert.equal(process.getuid(), 10002);
+              assert.equal(fs.readFileSync('/run/onvio/uds.token', 'utf8').trim(), 'synthetic-ci-uds-token');
+              assert.throws(() => fs.writeFileSync('/run/onvio/write-test', 'nope'));
+
+              const h = await fetch('http://127.0.0.1:4319/health');
+              assert.equal(h.status, 200);
+              const hJson = await h.json();
+              assert.equal(hJson.ok, true);
+
+              for (const p of ['/', '/api/snapshot', '/assets/dashboard.css']) {
+                const r = await fetch('http://127.0.0.1:4318' + p);
+                assert.equal(r.status, 403, 'Expected 403 without JWT on ' + p);
+              }
+            })().catch(err => { console.error(err); process.exit(1); });
+          "
+
+      - name: Test dev container UI, API, and security headers
+        run: |
+          docker run -d --name contabilpulse-ci-dev \
+            --read-only \
+            --tmpfs /tmp:size=16m,mode=1777 \
+            --cap-drop=ALL \
+            --security-opt no-new-privileges:true \
+            --user 10002:10002 \
+            -e DEV_DISABLE_AUTH=true \
+            -p 127.0.0.1:4318:4318 \
+            contabilpulse-web:ci
+
+          for i in $(seq 1 15); do
+            if docker exec contabilpulse-ci-dev node /app/server/healthcheck.mjs; then
+              break
+            fi
+            if [ "$i" -eq 15 ]; then
+              docker logs contabilpulse-ci-dev
+              exit 1
+            fi
+            sleep 1
+          done
+
+          node -e "
+            const assert = require('node:assert/strict');
+            (async () => {
+              const htmlResp = await fetch('http://127.0.0.1:4318/');
+              assert.equal(htmlResp.status, 200);
+              assert.equal(htmlResp.headers.get('x-frame-options'), 'DENY');
+              assert.match(htmlResp.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
+              const html = await htmlResp.text();
+              assert.match(html, /ContábilPulse/);
+
+              const cssResp = await fetch('http://127.0.0.1:4318/assets/dashboard.css');
+              assert.equal(cssResp.status, 200);
+
+              const blockedResp = await fetch('http://127.0.0.1:4318/assets/messenger.mjs');
+              assert.equal(blockedResp.status, 404);
+
+              const snapResp = await fetch('http://127.0.0.1:4318/api/snapshot');
+              assert.equal(snapResp.status, 200);
+              const snap = await snapResp.json();
+              assert.equal(typeof snap.pollIntervalMs, 'number');
+              assert.equal(typeof snap.staleAfterMs, 'number');
+
+              const postResp = await fetch('http://127.0.0.1:4318/api/snapshot', {method: 'POST'});
+              assert.equal(postResp.status, 405);
+            })().catch(err => { console.error(err); process.exit(1); });
+          "
+
+      - name: Cleanup Docker CI resources
+        if: always()
+        run: |
+          docker rm -f contabilpulse-ci-prod contabilpulse-ci-dev 2>/dev/null || true
+          sudo rm -rf /tmp/onvio-ci || true
