@@ -42,7 +42,7 @@ Abrir [index.html](index.html) diretamente no navegador carrega dados fictícios
 - **Metas exibidas:** TME de **10 min** e SLA de **15 min úteis** por pedido.
 - **Filtros de histórico e repasses:** mensagens internas (`internal_message: true`), robôs e encerramentos automáticos (`GESTTA_TASK_CLOSED`) são ignorados; a espera do cliente é preservada em transferências encadeadas comprovadas e omitida quando o início é ambíguo.
 - **Somente leitura no Messenger:** o backend Rust (`src-tauri/src/session.rs`) libera exclusivamente rotas `GET` de leitura (`/messenger-admin/auth/me`, `/messenger-admin/company/department`, `/messenger-admin/company/user`, `/attendance-core/conversation/attendance/all` e `/attendance-core/conversation/{id}/message`), sem abrir conversas nem marcar notificações como lidas.
-- **Autenticação e cofre local:** login via janela Onvio com troca em 3 etapas (`Onvio UDS` → `Gestta Core` → `Gestta Messenger`) e armazenamento local protegido por **DPAPI do Windows** ou permissão `0600` no perfil do usuário em **macOS/Unix** (`src-tauri/src/vault.rs`).
+- **Autenticação e cofre local:** login via janela Onvio com troca em 3 etapas (`Onvio UDS` → `Gestta Core` → `Gestta Messenger`) e armazenamento local protegido por **DPAPI do Windows** (`src-tauri/src/vault.rs`).
 - **Privacidade no display:** o texto das mensagens é avaliado apenas em memória para classificar assuntos e nunca é exibido nem mantido no retrato da tela; telefones e credenciais também não são expostos.
 - **CSP estrita:** `index.html` e o pacote empacotado operam sem scripts/estilos remotos ou inline (`style-src 'self'`).
 
@@ -81,41 +81,30 @@ Abrir [index.html](index.html) diretamente no navegador carrega dados fictícios
 
 ---
 
-## Desenvolvimento, testes e build (Windows e macOS)
+## Desenvolvimento, testes e build (Windows)
 
 ### Pré-requisitos
 - **Node.js** (testado com v24+) e `npm install`
 - **Rust** `1.94.0` (`rust-toolchain.toml`)
-- **Windows:** **Visual Studio 2022 Build Tools** com a carga *Desenvolvimento para desktop com C++* (MSVC + Windows SDK) e **WebView2**
-- **macOS:** **Xcode Command Line Tools** (`xcode-select --install`) e targets `aarch64-apple-darwin` + `x86_64-apple-darwin` para build Universal
+- **Visual Studio 2022 Build Tools** com a carga *Desenvolvimento para desktop com C++* (MSVC + Windows SDK) e **WebView2**
 
 ### Comandos
 ```powershell
 # Testes da camada de leitura e classificação (JavaScript)
 npm test
 
-# Testes de rotas, redirects e cofre local (Rust)
+# Testes de rotas, redirects e cofre DPAPI (Rust)
 cargo test --manifest-path src-tauri/Cargo.toml
 
 # Rodar em modo desenvolvimento (Tauri)
 npm run dev
 
-# Gerar instalador NSIS para Windows
-npm run build:win
-
-# Gerar pacote .app e imagem .dmg Universal (Apple Silicon + Intel) no macOS
-npm run build:mac
+# Gerar executável e instalador NSIS para Windows
+npm run build
 
 # Expor o painel Web somente leitura via Cloudflare Tunnel (https://onvio.consultcontabil.com)
 npm run tunnel
 ```
-
-### Builds automáticos e instalação no macOS
-- O workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) gera automaticamente em **GitHub Actions** os artefatos `ContabilPulse-macOS-universal` (`.dmg` para Apple Silicon e Intel) e `ContabilPulse-Windows-x64` (instalador NSIS `.exe`) a cada push em `main`, execução manual ou tag `v*` (que também publica uma GitHub Release).
-- **Primeira abertura no macOS (build interno sem notarização Apple):** após abrir o `.dmg` e arrastar `ContabilPulse Atendimento.app` para `Aplicativos`, execute uma única vez no Terminal (ou libere em *Ajustes do Sistema → Privacidade e Segurança*):
-  ```bash
-  xattr -cr "/Applications/ContabilPulse Atendimento.app"
-  ```
 
 ### Acesso Web seguro (`https://onvio.consultcontabil.com`)
 - Ao abrir o ContábilPulse no Windows, um servidor HTTP somente leitura sobe automaticamente em `http://127.0.0.1:4318` (porta ajustável via `CONTABILPULSE_WEB_PORT`) servindo apenas os ativos da interface e `GET /api/snapshot` (sem tokens, sem credenciais e sem texto bruto das mensagens).

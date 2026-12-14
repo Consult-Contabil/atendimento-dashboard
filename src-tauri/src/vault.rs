@@ -80,43 +80,14 @@ pub fn read(file: &Path) -> io::Result<String> {
     String::from_utf8(bytes).map_err(|_| io::ErrorKind::InvalidData.into())
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
-    use super::{read, save};
-
-    #[cfg(windows)]
+    use super::transform;
     #[test]
     fn windows_session_storage_round_trip() {
         let plain = b"synthetic-test";
-        let sealed = super::transform(plain, true).unwrap();
+        let sealed = transform(plain, true).unwrap();
         assert_ne!(&sealed, plain);
-        assert_eq!(super::transform(&sealed, false).unwrap(), plain);
-    }
-
-    #[test]
-    fn session_file_round_trip_and_permissions() {
-        let unique = format!(
-            "contabilpulse-vault-test-{}-{}.bin",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos()
-        );
-        let path = std::env::temp_dir().join(unique);
-        let secret = "synthetic-session-value";
-
-        save(&path, secret).unwrap();
-        let restored = read(&path).unwrap();
-        assert_eq!(restored, secret);
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-            assert_eq!(mode, 0o600);
-        }
-
-        let _ = std::fs::remove_file(&path);
+        assert_eq!(transform(&sealed, false).unwrap(), plain);
     }
 }

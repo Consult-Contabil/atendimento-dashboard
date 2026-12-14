@@ -11,9 +11,6 @@ use url::Url;
 const ONVIO: &str = "https://onvio.com.br/";
 const API: &str = "https://api.gestta.com.br";
 const LOGIN: &str = "onvio-login";
-#[cfg(target_os = "macos")]
-const ONVIO_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36";
-#[cfg(not(target_os = "macos"))]
 const ONVIO_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.3856.62 Safari/537.36 Edg/146.0.3856.62";
 struct Session {
     client: Client,
@@ -41,7 +38,7 @@ impl Failure {
     fn disk(_: std::io::Error) -> Self {
         Self::new(
             500,
-            "Não foi possível acessar a sessão no perfil do usuário.",
+            "Não foi possível acessar a sessão no perfil do Windows.",
         )
     }
 }
