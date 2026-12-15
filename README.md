@@ -38,9 +38,9 @@ Abrir [index.html](index.html) diretamente no navegador carrega dados fictícios
 
 ## Regras de cálculo, segurança e privacidade
 
-- **Expediente útil:** segunda a sexta-feira, das `08:00` às `18:00` (`America/Sao_Paulo`).
+- **Expediente útil:** segunda a sexta-feira, das `07:30` às `17:30` (`America/Sao_Paulo`).
 - **Metas exibidas:** TME de **10 min** e SLA de **15 min úteis** por pedido.
-- **Filtros de histórico e repasses:** mensagens internas (`internal_message: true`), robôs e encerramentos automáticos (`GESTTA_TASK_CLOSED`) são ignorados; a espera do cliente é preservada em transferências encadeadas comprovadas e omitida quando o início é ambíguo.
+- **Filtros de histórico e repasses:** mensagens internas (`internal_message: true`), apagadas (`REVOKED`), listas de transmissão (`BROADCAST_LIST`), robôs e encerramentos automáticos (`GESTTA_TASK_CLOSED`) são ignorados; a espera do cliente é preservada em transferências encadeadas (incluindo raiz `TRANSFER` vinda da triagem) e sinalizada com `Transf. sem resposta` enquanto o novo responsável não responder, mantendo o limite mínimo comprovado (`≥ X min`) quando o início exato estiver fora do recorte carregado.
 - **Somente leitura no Messenger:** o backend Rust (`src-tauri/src/session.rs`) libera exclusivamente rotas `GET` de leitura (`/messenger-admin/auth/me`, `/messenger-admin/company/department`, `/messenger-admin/company/user`, `/attendance-core/conversation/attendance/all` e `/attendance-core/conversation/{id}/message`), sem abrir conversas nem marcar notificações como lidas.
 - **Autenticação e cofre local:** login via janela Onvio com troca em 3 etapas (`Onvio UDS` → `Gestta Core` → `Gestta Messenger`) e armazenamento local protegido por **DPAPI do Windows** (`src-tauri/src/vault.rs`).
 - **Privacidade no display:** o texto das mensagens é avaliado apenas em memória para classificar assuntos e nunca é exibido nem mantido no retrato da tela; telefones e credenciais também não são expostos.
@@ -50,7 +50,7 @@ Abrir [index.html](index.html) diretamente no navegador carrega dados fictícios
 
 ### Serviço Web 24/7 em Docker (VPS — modo principal)
 - **Container isolado (`Dockerfile` + `docker-compose.yml`):** servidor Node.js 22 sem dependências externas que consome diretamente o `/var/lib/dominio/shared/uds.token` já mantido na VPS pelo `dominio-collector` / `refresh-uds.sh` (montado por diretório em `/run/onvio:ro`, `APP_UID=999` / `APP_GID=999` por padrão e configurável via `.env`, sem alterar `dominio-data-platform` e sem publicar portas para a internet).
-- **Coleta centralizada:** único loop periódico em memória (`2 min` em horário comercial `08h–18h` seg.–sex. e `15 min` fora do expediente, com *backoff* exponencial em `429`/`5xx` e recarga horária de departamentos/usuários).
+- **Coleta centralizada:** único loop periódico em memória (`2 min` em horário comercial `7h30–17h30` seg.–sex. e `15 min` fora do expediente, com *backoff* exponencial em `429`/`5xx` e recarga horária de departamentos/usuários).
 - **Camada de proteção web (3 camadas):** Cloudflare Access na borda (`@consultcontabil.com`), verificação Access no túnel `cloudflared` (`--token-file`) e validação obrigatória de assinatura RS256 do JWT `Cf-Access-Jwt-Assertion` / `CF_Authorization` (JWKS) em todas as rotas da aplicação (`/` , `/assets/*`, `/api/snapshot`). O *healthcheck* interno do Docker roda apenas no loopback `127.0.0.1:4319/health`.
 
 ### Estrutura do projeto

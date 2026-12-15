@@ -14,7 +14,7 @@ export function isBusinessHours(timestamp = Date.now()) {
   const parts = Object.fromEntries(officeParts.formatToParts(timestamp).map(p => [p.type, p.value]));
   if (!BUSINESS_DAYS.has(parts.weekday)) return false;
   const minutes = Number(parts.hour) * 60 + Number(parts.minute);
-  return minutes >= 8 * 60 && minutes < 18 * 60;
+  return minutes >= 7 * 60 + 30 && minutes < 17 * 60 + 30;
 }
 
 export function createSnapshotPoller({

@@ -95,7 +95,7 @@ const tv = (() => {
       '<article class="tv-kpi tv-kpi-sla">' +
       '<div class="tv-sla-info"><div class="split"><span class="tv-kpi-label">SLA cumprido hoje</span>' + icon('verified', 'green') + '</div>' +
       '<div class="tv-kpi-val"><strong>' + (k.slaPct === null ? '—' : esc(k.slaPct) + '%') + '</strong><span>' + (k.slaTotal ? esc(k.slaMet) + ' de ' + esc(k.slaTotal) : 'Sem respostas') + '</span></div>' +
-      '<p>Expediente seg.–sex., 8h–18h</p></div>' +
+      '<p>Expediente seg.–sex., 7h30–17h30</p></div>' +
       '<div class="tv-ring-wrap">' + ringSvg + '<span class="mono tv-ring-text">' + (k.slaPct === null ? '—' : esc(k.slaPct) + '%') + '</span></div>' +
       '</article>' +
       '</div>' +
@@ -128,13 +128,14 @@ const tv = (() => {
       const tags = [
         r.topic && pill(r.topic, 'neutral'),
         r.transfers > 0 && pill(r.transfers + ' transf.', 'neutral'),
+        r.transferPending && pill('Transf. sem resposta', 'amber'),
         r.outsideHours && pill('Fora do horário', 'amber')
       ].filter(Boolean).join('');
       return [
         '<b>' + esc(r.client) + '</b>' + (tags ? '<div class="tags">' + tags + '</div>' : ''),
         esc(r.sector),
         esc(r.owner),
-        '<b class="mono tv-wait">' + esc(mins(r.wait)) + '</b>',
+        '<b class="mono tv-wait">' + esc((r.waitEstimated ? '≥ ' : '') + mins(r.wait)) + '</b>',
         pill(r.status, r.statusColor)
       ];
     });
@@ -161,7 +162,7 @@ const tv = (() => {
         '<div class="tv-sector-nums">' +
         '<span class="mono">' + s.open + ' abertos</span>' +
         '<span class="mono">' + s.pending + ' pend.</span>' +
-        (s.late ? pill(s.late + ' >15m', 'red') : pill('Em dia', 'green')) +
+        (s.late ? pill(s.late + ' >15m', 'red') : s.unknownWait ? pill(s.unknownWait + ' em apuração', 'amber') : pill('Em dia', 'green')) +
         '</div></div>' +
         '<progress max="' + maxOpen + '" value="' + s.open + '"></progress>' +
         '</div>'

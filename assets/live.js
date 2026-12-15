@@ -220,14 +220,36 @@ const live = (() => {
     return ['Todos', ...[...sectorSet].sort((a, b) => a.localeCompare(b, 'pt-BR'))];
   }
 
+  function waitText(wait, estimated) {
+    if (wait == null) return '—';
+    return (estimated ? '≥ ' : '') + mins(wait);
+  }
+
+  function thirdSignal(pending, waits, outsideHours, countFn = n => n) {
+    const transferPending = pending.filter(r => r.transferPending).length;
+    const unknownStart = pending.length - waits.length;
+    const parts = [
+      countFn(transferPending) + ' transf. sem resposta',
+      countFn(outsideHours) + ' fora do horário'
+    ];
+    if (unknownStart > 0) parts.push(countFn(unknownStart) + ' sem início');
+    return {
+      title: parts.join(' · '),
+      sub: 'Novo responsável ainda não respondeu e contatos fora do expediente'
+    };
+  }
+
   function rowStatus(r) {
     const status =
       r.state === 'unknown' ? 'Em apuração' :
       r.state === 'answered' ? 'Aguard. cliente' :
-      r.wait === null ? 'Aguardando' :
+      r.wait === null ? 'Sem início' :
       r.wait > 15 ? 'Crítico' :
       r.wait >= 10 ? 'Atenção' : 'No prazo';
-    const statusColor = status === 'Crítico' ? 'red' : status === 'Atenção' ? 'amber' : status === 'No prazo' || status === 'Aguard. cliente' ? 'green' : 'neutral';
+    const statusColor =
+      status === 'Crítico' ? 'red' :
+      status === 'Atenção' || status === 'Sem início' ? 'amber' :
+      status === 'No prazo' || status === 'Aguard. cliente' ? 'green' : 'neutral';
     return {status, statusColor};
   }
 
@@ -346,17 +368,17 @@ const live = (() => {
       kpi('1ª resposta média (TME)', 'schedule', 'amber', mins(metrics.mean(first)), 'Meta 10 min',
         data ? 'Mediana ' + mins(metrics.median(first)) + ' · ' + first.length + ' respostas hoje' : 'Aguardando leitura do Messenger'),
       kpi('SLA cumprido hoje', 'verified', 'green', replies.length ? num(100 * met / replies.length) + '%' : '—',
-        replies.length ? met + ' de ' + replies.length : '', 'Expediente seg.–sex., 8h–18h')
+        replies.length ? met + ' de ' + replies.length : '', 'Expediente seg.–sex., 7h30–17h30')
     ].join('');
 
     const noOwner = rows.filter(r => !r.ownerId).length;
     const awaitingClient = rows.filter(r => r.state === 'answered').length;
     const outsideHours = rows.filter(r => r.outsideHours).length;
-    const unknownStart = pending.length - waits.length;
+    const third = thirdSignal(pending, waits, outsideHours, count);
     renderAlertsStrip([
       ['person_off', 'red', count(noOwner) + ' sem atendente', 'Conversas abertas sem responsável'],
       ['hourglass_empty', 'green', count(awaitingClient) + ' aguardando cliente', 'Equipe aguarda retorno do cliente'],
-      ['schedule', 'amber', count(outsideHours) + ' fora do horário · ' + count(unknownStart) + ' em apuração', 'Contatos fora do expediente e pendências sem início']
+      ['schedule', 'amber', third.title, third.sub]
     ]);
 
     renderQueue(rows, pending);
@@ -382,6 +404,7 @@ const live = (() => {
       const tags = [
         r.topic && pill(r.topic, 'neutral'),
         r.transfers > 0 && pill(r.transfers + ' transf.', 'neutral'),
+        r.transferPending && pill('Transf. sem resposta', 'amber'),
         r.outsideHours && pill('Fora do horário', 'amber')
       ].filter(Boolean).join('');
       const clientCell = '<b>' + esc(r.client) + '</b>' + (tags ? '<div class="tags">' + tags + '</div>' : '');
@@ -390,7 +413,7 @@ const live = (() => {
         clientCell,
         esc(r.sector ?? 'Sem setor'),
         ownerCell,
-        '<b class="mono">' + mins(r.wait) + '</b>',
+        '<b class="mono">' + waitText(r.wait, r.waitEstimated) + '</b>',
         pill(status, statusColor)
       ];
     });
@@ -439,12 +462,13 @@ const live = (() => {
     const sourceRows = targetSector === 'Todos' ? all : rows;
     for (const r of sourceRows) {
       const key = r.sector ?? 'Sem setor';
-      if (!sectorMap.has(key)) sectorMap.set(key, {sector: key, open: 0, pending: 0, late: 0});
+      if (!sectorMap.has(key)) sectorMap.set(key, {sector: key, open: 0, pending: 0, late: 0, unknownWait: 0});
       const entry = sectorMap.get(key);
       entry.open++;
       if (r.state === 'pending') {
         entry.pending++;
-        if (Number.isFinite(r.wait) && r.wait > metrics.limit) entry.late++;
+        if (!Number.isFinite(r.wait)) entry.unknownWait++;
+        else if (r.wait > metrics.limit) entry.late++;
       }
     }
     const sectorSummary = [...sectorMap.values()].sort((a, b) => b.pending - a.pending || b.open - a.open || a.sector.localeCompare(b.sector, 'pt-BR'));
@@ -474,7 +498,7 @@ const live = (() => {
     };
 
     const outsideHours = rows.filter(r => r.outsideHours).length;
-    const unknownStart = pending.length - waits.length;
+    const third = thirdSignal(pending, waits, outsideHours);
 
     return {
       sectors,
@@ -495,8 +519,8 @@ const live = (() => {
       signals: {
         noOwner: rows.filter(r => !r.ownerId).length,
         awaitingClient: rows.filter(r => r.state === 'answered').length,
-        thirdTitle: outsideHours + ' fora do horário · ' + unknownStart + ' em apuração',
-        thirdSub: 'Contatos fora do expediente e pendências sem início'
+        thirdTitle: third.title,
+        thirdSub: third.sub
       },
       queue: pending.map(r => {
         const {status, statusColor} = rowStatus(r);
@@ -506,6 +530,8 @@ const live = (() => {
           sector: r.sector ?? 'Sem setor',
           owner: r.owner ?? 'Sem atendente',
           wait: r.wait,
+          waitEstimated: Boolean(r.waitEstimated),
+          transferPending: Boolean(r.transferPending),
           status,
           statusColor,
           transfers: r.transfers,

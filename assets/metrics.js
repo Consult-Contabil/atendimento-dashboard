@@ -14,7 +14,7 @@ const metrics = (() => {
     for (let day = Math.floor(start / DAY); day <= Math.floor(end / DAY); day++) {
       const weekday = ((day + 3) % 7 + 7) % 7;
       if (weekday === 0 || weekday === 6) continue;
-      minutes += Math.max(0, Math.min(end, day * DAY + 1080) - Math.max(start, day * DAY + 480));
+      minutes += Math.max(0, Math.min(end, day * DAY + 1050) - Math.max(start, day * DAY + 450));
     }
     return minutes;
   }

@@ -268,10 +268,16 @@ test('onvio.mjs valida allowlist, redirects HTTPS confiáveis, troca UDS, coales
 });
 
 test('poller.mjs aplica cadência 2/15 min em Brasília, backoff exponencial, stale e recuperação ao trocar uds.token', async () => {
+  // Segunda 07:29 BRT -> antes do expediente
+  assert.equal(isBusinessHours(Date.parse('2026-12-14T07:29:00-03:00')), false);
+  // Segunda 07:30 BRT -> início do expediente
+  assert.equal(isBusinessHours(Date.parse('2026-12-14T07:30:00-03:00')), true);
   // Segunda 10:00 BRT (13:00 UTC) -> horário comercial
   assert.equal(isBusinessHours(Date.parse('2026-12-14T10:00:00-03:00')), true);
-  // Segunda 19:00 BRT -> fora do horário
-  assert.equal(isBusinessHours(Date.parse('2026-12-14T19:00:00-03:00')), false);
+  // Segunda 17:29 BRT -> ainda no expediente
+  assert.equal(isBusinessHours(Date.parse('2026-12-14T17:29:00-03:00')), true);
+  // Segunda 17:30 BRT -> fim do expediente
+  assert.equal(isBusinessHours(Date.parse('2026-12-14T17:30:00-03:00')), false);
   // Sábado 10:00 BRT -> fim de semana
   assert.equal(isBusinessHours(Date.parse('2026-12-12T10:00:00-03:00')), false);
 

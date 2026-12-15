@@ -106,7 +106,7 @@ function overview(d) {
     kpi('Sem resposta agora','notifications_active','red',d.pending.length,late+' acima de 15 min','Maior espera útil · '+mins(d.pending.length ? Math.max(...d.pending.map(s=>s.wait)) : null)),
     kpi('Em atendimento ativo','forum','green',active,d.people.filter(p=>p.presence === 'Online').length+' online','Conversas abertas com troca na última hora'),
     kpi('1ª resposta média (TME)','schedule','amber',mins(avg),'Meta 10 min','Mediana '+mins(metrics.median(d.firstToday))+' · '+delta),
-    kpi('SLA cumprido hoje','verified','green',d.responses.length ? num(met*100/d.responses.length)+'%' : '—',met+' de '+d.responses.length,'Expediente seg.–sex., 8h–18h')
+    kpi('SLA cumprido hoje','verified','green',d.responses.length ? num(met*100/d.responses.length)+'%' : '—',met+' de '+d.responses.length,'Expediente seg.–sex., 7h30–17h30')
   ].join('');
   renderAlertsStrip([
     ['person_off','red',d.open.filter(s=>s.owner===null).length+' sem atendente','Conversas abertas sem responsável'],
@@ -199,7 +199,7 @@ function getDemoTvModel(sector = 'Todos') {
   const sectorMap = new Map();
   for (const s of sectorSource) {
     const key = demo.clients[s.client].sector;
-    if (!sectorMap.has(key)) sectorMap.set(key, {sector: key, open: 0, pending: 0, late: 0});
+    if (!sectorMap.has(key)) sectorMap.set(key, {sector: key, open: 0, pending: 0, late: 0, unknownWait: 0});
     const entry = sectorMap.get(key);
     entry.open++;
     if (s.wait !== null) {

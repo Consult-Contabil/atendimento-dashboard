@@ -2,6 +2,12 @@
 // credenciais não fazem parte do retrato entregue ao display.
 const minute = 60_000;
 const day = 24 * 60;
+const WORK_START_MINUTE = 7 * 60 + 30;
+const WORK_END_MINUTE = 17 * 60 + 30;
+const SLA_LIMIT_MINUTES = 15;
+const TRANSFER_LINK_MIN_GAP_MS = -1_000;
+const TRANSFER_LINK_MAX_GAP_MS = 5_000;
+const SKIP_OUTBOUND_STATUSES = new Set(['REVOKED', 'FAILED', 'ERROR', 'DELETED', 'CANCELED', 'CANCELLED']);
 const officeClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23'
 });
@@ -17,16 +23,20 @@ export function workingMinutes(from, until) {
   for (let midnight = Math.floor(start / day) * day; midnight <= end; midnight += day) {
     const weekday = new Date(midnight * minute).getUTCDay();
     if (weekday !== 0 && weekday !== 6) {
-      total += Math.max(0, Math.min(end, midnight + 18 * 60) - Math.max(start, midnight + 8 * 60));
+      total += Math.max(0, Math.min(end, midnight + WORK_END_MINUTE) - Math.max(start, midnight + WORK_START_MINUTE));
     }
   }
   return total;
 }
 
 function direction(message) {
-  if (message.internal_message === true || message.attendance?.type === 'GESTTA_TASK_CLOSED' ||
-      message.is_bot === true || message.bot === true) return 'skip';
+  if (message.internal_message === true ||
+      message.attendance?.type === 'GESTTA_TASK_CLOSED' ||
+      message.attendance?.type === 'BROADCAST_LIST' ||
+      message.is_bot === true || message.bot === true ||
+      message.company_user?.bot === true) return 'skip';
   if (message.type === 'INBOUND') return 'in';
+  if (message.type === 'OUTBOUND' && SKIP_OUTBOUND_STATUSES.has(message.status)) return 'skip';
   if (message.type === 'OUTBOUND' && message.company_user?._id &&
       ['SENT','DELIVERED','VIEWED'].includes(message.status)) return 'out';
   return 'unknown';
@@ -36,9 +46,9 @@ function messageKey(message) {
   return message?._id ?? message?.id ?? message?.uuid ?? message?.external_id;
 }
 
-// Só une segmentos quando o encerramento anterior coincide com o início do
+// Só une segmentos quando o encerramento anterior antecede imediatamente o início do
 // repasse do mesmo contato. Reaberturas e vínculos ambíguos ficam separados.
-function linkedSegments(current, messages) {
+function linkedSegments(current, messages, historyComplete = false) {
   const segments = new Map();
   for (const message of messages) {
     const id = message.attendance?._id;
@@ -49,19 +59,60 @@ function linkedSegments(current, messages) {
     if (info?.started_at) segment.start = Date.parse(info.started_at);
     if (info?.finished_at) segment.end = Date.parse(info.finished_at);
     if (info?.first_message === true) segment.hasFirst = true;
-    segments.set(id,segment);
+    const msgTime = Date.parse(message.created_at);
+    if (Number.isFinite(msgTime)) {
+      segment.earliestMsg = segment.earliestMsg === undefined ? msgTime : Math.min(segment.earliestMsg, msgTime);
+    }
+    segments.set(id, segment);
   }
-  let segment = segments.get(current?._id) ?? {id:current?._id};
+  let segment = segments.get(current?._id) ?? {id: current?._id};
   segment.type ??= current?.type;
   segment.start ??= Date.parse(current?.started_at);
   const ids = new Set([segment.id]);
+  let ambiguous = false;
   while (segment.type === 'TRANSFER' && Number.isFinite(segment.start)) {
-    const previous = [...segments.values()].filter(s=>!ids.has(s.id) && s.end===segment.start && ['ATTEND','TRANSFER'].includes(s.type));
-    if (previous.length!==1) break;
-    segment = previous[0];
+    const previous = [...segments.values()].filter(s =>
+      !ids.has(s.id) &&
+      ['ATTEND', 'TRANSFER'].includes(s.type) &&
+      Number.isFinite(s.end) &&
+      segment.start - s.end >= TRANSFER_LINK_MIN_GAP_MS &&
+      segment.start - s.end <= TRANSFER_LINK_MAX_GAP_MS
+    );
+    if (previous.length === 0) break;
+    let chosen = previous[0];
+    if (previous.length > 1) {
+      const sorted = previous
+        .map(s => ({s, dist: Math.abs(segment.start - s.end)}))
+        .sort((a, b) => a.dist - b.dist);
+      if (sorted[0].dist === sorted[1].dist) {
+        ambiguous = true;
+        break;
+      }
+      chosen = sorted[0].s;
+    }
+    segment = chosen;
     ids.add(segment.id);
   }
-  return {ids, root:segment.type==='ATTEND' && segment.hasFirst ? segment.id : null};
+
+  let root = null;
+  if (segment.type === 'ATTEND' && segment.hasFirst) {
+    root = segment.id;
+  } else if (segment.type === 'TRANSFER' && segment.hasFirst && !ambiguous) {
+    const hasOlderOtherMessage = Number.isFinite(segment.start) && messages.some(m => {
+      const mid = m.attendance?._id;
+      const t = Date.parse(m.created_at);
+      return mid && !ids.has(mid) && Number.isFinite(t) && t < segment.start;
+    });
+    const hasUnclosedEarlierChainCandidate = Number.isFinite(segment.start) && [...segments.values()].some(s => {
+      if (ids.has(s.id) || !['ATTEND', 'TRANSFER'].includes(s.type) || Number.isFinite(s.end)) return false;
+      const ref = Number.isFinite(s.start) ? s.start : s.earliestMsg;
+      return Number.isFinite(ref) && ref <= segment.start;
+    });
+    if ((historyComplete || hasOlderOtherMessage) && !hasUnclosedEarlierChainCandidate) {
+      root = segment.id;
+    }
+  }
+  return {ids, root};
 }
 
 const TOPIC_RULES = [
@@ -139,18 +190,23 @@ function resolveDepartmentName(raw, departmentById) {
   return null;
 }
 
-// O início de um segmento TRANSFER não prova o início da espera do cliente.
-// Só publicamos duração quando o histórico contém o começo da sequência.
-function inspectHistory(item, messages) {
+// Quando o início exato do pedido não está disponível no recorte, preservamos a espera mínima
+// comprovada (waitEstimated) para não ocultar urgências nem distorcer a fila de atenção.
+function inspectHistory(item, messages, historyComplete = false) {
   const att = item.company_contact.attendance;
-  const result = {state: 'unknown', since: null, lastAgent: null, latest: null, replies: [], first: null, transfers:0, topicHits: [], topic: null, outsideHours: false};
+  const result = {
+    state: 'unknown', since: null, waitEstimated: false, transferPending: false,
+    lastAgent: null, latest: null, replies: [], first: null, transfers: 0,
+    topicHits: [], topic: null, outsideHours: false
+  };
   if (!att?._id) return result;
-  const chain = linkedSegments(att,messages);
+  const chain = linkedSegments(att, messages, historyComplete);
   const transfers = new Set(messages.filter(m=>m.attendance?.type==='TRANSFER' && chain.ids.has(m.attendance._id)).map(m=>m.attendance._id));
   if (att.type==='TRANSFER') transfers.add(att._id);
   result.transfers = transfers.size;
   const ordered = messages.toSorted((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   let startKnown = false, pending = null, firstEligible = false, latestInbound = null;
+  let hasOutboundInCurrentSegment = false, currentSegmentFirstTs = null;
   for (const message of ordered) {
     const time = Date.parse(message.created_at);
     const kind = direction(message);
@@ -161,7 +217,8 @@ function inspectHistory(item, messages) {
       }
     }
     if (!chain.ids.has(message.attendance?._id)) continue;
-    if (!Number.isFinite(time)) return {...result, state:'unknown', since:null, replies:[], first:null, outsideHours:false};
+    if (!Number.isFinite(time)) return {...result, state:'unknown', since:null, waitEstimated:false, transferPending:false, replies:[], first:null, outsideHours:false};
+    if (message.attendance?._id === att._id) currentSegmentFirstTs ??= time;
     if (message.attendance_info?.first_message === true && message.attendance?._id === chain.root) {
       startKnown = true;
       firstEligible = true;
@@ -171,6 +228,7 @@ function inspectHistory(item, messages) {
     if (kind === 'unknown') {
       result.state = 'unknown';
       result.since = null;
+      result.waitEstimated = false;
       pending = null;
       startKnown = false;
       firstEligible = false;
@@ -178,19 +236,40 @@ function inspectHistory(item, messages) {
       latestInbound = time;
       pending ??= time;
       result.state = 'pending';
-      result.since = startKnown ? pending : null;
+      result.since = pending;
+      result.waitEstimated = !startKnown;
     } else {
       result.state = 'answered';
       result.lastAgent = message.company_user.name ?? null;
-      if (pending !== null && startKnown) {
-        const reply = {at:time, duration:workingMinutes(pending,time), agent:message.company_user.name || 'Atendente sem nome', agentId:message.company_user._id};
-        result.replies.push(reply);
-        if (firstEligible) result.first = reply;
-        firstEligible = false;
+      if (message.attendance?._id === att._id) hasOutboundInCurrentSegment = true;
+      if (pending !== null) {
+        const duration = workingMinutes(pending, time);
+        const reply = {at: time, duration, agent: message.company_user.name || 'Atendente sem nome', agentId: message.company_user._id};
+        if (startKnown) {
+          result.replies.push(reply);
+          if (firstEligible) result.first = reply;
+          firstEligible = false;
+        } else if (duration > SLA_LIMIT_MINUTES) {
+          result.replies.push(reply);
+        }
       }
       pending = null;
       result.since = null;
+      result.waitEstimated = false;
       startKnown = true;
+    }
+  }
+  const transferUnanswered = att.type === 'TRANSFER' && !hasOutboundInCurrentSegment;
+  result.transferPending = transferUnanswered;
+  if (transferUnanswered && result.state !== 'pending') {
+    const parsedStart = Date.parse(att.started_at);
+    const handoffTs = Number.isFinite(parsedStart) ? parsedStart : currentSegmentFirstTs;
+    if (Number.isFinite(handoffTs)) {
+      const wasUnknown = result.state === 'unknown';
+      result.state = 'pending';
+      result.since = handoffTs;
+      result.waitEstimated = wasUnknown;
+      result.latest ??= handoffTs;
     }
   }
   const checkTs = result.since ?? latestInbound;
@@ -203,6 +282,7 @@ async function readHistory(get, item) {
   const seen = new Set(), messages = [];
   const last = item.last_message;
   let page = 1;
+  let historyComplete = false;
   for (let i = 0; i < 4; i++) {
     const body = await get('/attendance-core/conversation/'+encodeURIComponent(contact._id)+'/message?page='+page+'&limit=30');
     if (!Array.isArray(body?.docs)) throw new Error('Formato de histórico desconhecido.');
@@ -213,12 +293,13 @@ async function readHistory(get, item) {
       seen.add(id);
       messages.push(msg);
     }
-    if (linkedSegments(contact.attendance,messages).root || body.hasNextPage !== true) break;
+    if (body.hasNextPage !== true) historyComplete = true;
+    if (linkedSegments(contact.attendance, messages, historyComplete).root || historyComplete) break;
     if (!Number.isInteger(body.nextPage) || body.nextPage <= page) break;
     page = body.nextPage;
   }
   if (messageKey(last) && !seen.has(messageKey(last))) messages.push(last);
-  return inspectHistory(item,messages);
+  return inspectHistory(item, messages, historyComplete);
 }
 
 function displayRow(item, history, now, directory) {
@@ -242,6 +323,7 @@ function displayRow(item, history, now, directory) {
   return {client:contact.name || 'Contato sem nome', owner:owner?.name ?? null,
     ownerId, sector:typeof sector==='string' && sector ? sector : null,
     state:history.state, lastAgent:history.lastAgent, latest:history.latest, transfers:history.transfers,
+    waitEstimated:Boolean(history.waitEstimated), transferPending:Boolean(history.transferPending),
     topic:history.topic ?? null, topicHits, outsideHours:Boolean(history.outsideHours),
     wait:history.since !== null && history.since <= now ? workingMinutes(history.since,now) : null,
     first:history.first && today(history.first) ? history.first.duration : null,

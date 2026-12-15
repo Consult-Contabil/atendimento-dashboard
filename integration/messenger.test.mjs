@@ -39,17 +39,69 @@ test('reconstrói pedidos entre páginas, ignora internos e reaproveita o histó
   assert.deepEqual(log,[1,2]);
 });
 
-test('mantém a espera em um repasse comprovado e não une repasses ambíguos',async()=>{
-  const transfer={_id:'b',type:'TRANSFER',started_at:ts('10:00')};
-  const after=message('4','10:08','INBOUND',transfer,{attendance_info:{first_message:true}});
+test('mantém a espera em repasse com gap realista, isola repasses ambíguos e reconhece raiz TRANSFER',async()=>{
+  const transfer={_id:'b',type:'TRANSFER',started_at:'2026-12-09T10:00:00.110-03:00'};
+  const internalHandoff=message('4','10:00','OUTBOUND',transfer,{created_at:'2026-12-09T10:00:00.110-03:00',internal_message:true,attendance_info:{first_message:true,started_at:transfer.started_at}});
+  const after=message('5','10:08','INBOUND',transfer);
   const before={...repeat,attendance_info:{last_message:true,finished_at:ts('10:00')}};
-  const [joined]=(await createReader()(api([[after],[before,response,start]],{attendance:transfer}),now)).rows;
+  const [joined]=(await createReader()(api([[after,internalHandoff],[before,response,start]],{attendance:transfer}),now)).rows;
   assert.equal(joined.wait,100);
+  assert.equal(joined.waitEstimated,false);
+  assert.equal(joined.transferPending,true);
   assert.equal(joined.transfers,1);
-  const [unknown]=(await createReader()(api([[after],[repeat,response,start]],{attendance:transfer}),now)).rows;
-  assert.equal(unknown.state,'pending');
-  assert.equal(unknown.wait,null);
-  assert.equal(unknown.first,null);
+
+  // Mesmo sem nova mensagem do cliente após transferir, a espera do segmento anterior continua monitorada
+  const [joinedSilent]=(await createReader()(api([[internalHandoff],[before,response,start]],{attendance:transfer}),now)).rows;
+  assert.equal(joinedSilent.state,'pending');
+  assert.equal(joinedSilent.wait,100);
+  assert.equal(joinedSilent.waitEstimated,false);
+  assert.equal(joinedSilent.transferPending,true);
+
+  // Vínculo ambíguo (anterior sem finished_at) não une o histórico, mas preserva espera mínima no segmento atual
+  const afterWithFirst={...after,attendance_info:{first_message:true,started_at:transfer.started_at}};
+  const [ambiguous]=(await createReader()(api([[afterWithFirst],[repeat,response,start]],{attendance:transfer}),now)).rows;
+  assert.equal(ambiguous.state,'pending');
+  assert.equal(ambiguous.wait,52);
+  assert.equal(ambiguous.waitEstimated,true);
+  assert.equal(ambiguous.transferPending,true);
+  assert.equal(ambiguous.first,null);
+
+  // Atendimento raiz TRANSFER vindo direto da triagem (após atendimento antigo já encerrado) resolve na página 1
+  const oldClosed=message('0','08:00','OUTBOUND',{_id:'old',type:'ATTEND'},{attendance_info:{first_message:true,last_message:true,started_at:ts('07:50'),finished_at:ts('08:10')}});
+  const triageStart=message('6','10:00','INBOUND',transfer,{attendance_info:{first_message:true,started_at:transfer.started_at}});
+  const pageLog=[];
+  const [triage]=(await createReader()(api([[triageStart,oldClosed],[start]],{attendance:transfer,onHistory:p=>pageLog.push(p)}),now)).rows;
+  assert.deepEqual(pageLog,[1]);
+  assert.equal(triage.state,'pending');
+  assert.equal(triage.wait,60);
+  assert.equal(triage.waitEstimated,false);
+  assert.equal(triage.transferPending,true);
+});
+
+test('sinaliza transferência sem fala do novo responsável e ignora REVOKED/BROADCAST_LIST',async()=>{
+  const transfer={_id:'b',type:'TRANSFER',started_at:ts('10:00')};
+  const handoffNotice=message('3','09:59','OUTBOUND',segment);
+  const internalHandoff=message('4','10:00','OUTBOUND',transfer,{internal_message:true,attendance_info:{first_message:true,started_at:ts('10:00')}});
+  const prevEnd={...handoffNotice,attendance_info:{last_message:true,finished_at:ts('10:00')}};
+  const [waitingNewOwner]=(await createReader()(api([[internalHandoff,prevEnd,start]],{attendance:transfer}),now)).rows;
+  assert.equal(waitingNewOwner.state,'pending');
+  assert.equal(waitingNewOwner.wait,60);
+  assert.equal(waitingNewOwner.waitEstimated,false);
+  assert.equal(waitingNewOwner.transferPending,true);
+
+  const newOwner={_id:'agent-2',name:'Novo Consultor'};
+  const newOwnerReply=message('5','10:15','OUTBOUND',transfer,{company_user:newOwner});
+  const [answeredByNewOwner]=(await createReader()(api([[newOwnerReply,internalHandoff,prevEnd,start]],{attendance:transfer}),now)).rows;
+  assert.equal(answeredByNewOwner.state,'answered');
+  assert.equal(answeredByNewOwner.wait,null);
+  assert.equal(answeredByNewOwner.transferPending,false);
+
+  const revoked=message('6','09:30','OUTBOUND',segment,{status:'REVOKED'});
+  const broadcast=message('7','09:40','OUTBOUND',{_id:'bc',type:'BROADCAST_LIST'});
+  const [withNoise]=(await createReader()(api([[broadcast,revoked,repeat,response,start]]),now)).rows;
+  assert.equal(withNoise.state,'pending');
+  assert.equal(withNoise.wait,100);
+  assert.equal(withNoise.waitEstimated,false);
 });
 
 test('ignora entrega automática de tarefa, não transforma erro de autenticação em zero',async()=>{
@@ -60,13 +112,25 @@ test('ignora entrega automática de tarefa, não transforma erro de autenticaç�
   await assert.rejects(createReader()(failed,now),e=>e.status===401);
 });
 
-test('marca cobertura parcial e não publica uma espera sem início conhecido',async()=>{
+test('marca cobertura parcial, preserva espera mínima e calcula expediente de 07:30 às 17:30',async()=>{
   const failed=api([[repeat]],{onHistory:()=>{throw new Error('offline')}});
   const result=await createReader()(failed,now);
   assert.equal(result.incomplete,1);
   assert.equal(result.rows[0].state,'pending');
-  assert.equal(result.rows[0].wait,null);
-  assert.equal(workingMinutes(Date.parse('2026-12-04T17:58:00-03:00'),Date.parse('2026-12-07T08:03:00-03:00')),5);
+  assert.equal(result.rows[0].wait,100);
+  assert.equal(result.rows[0].waitEstimated,true);
+
+  // Resposta atrasada (> 15 min) sem startKnown ainda entra em replies para não inflar SLA, sem contaminar first
+  const lateReply=message('8','09:50','OUTBOUND');
+  const [truncated]=(await createReader()(api([[lateReply,repeat]]),now)).rows;
+  assert.equal(truncated.state,'answered');
+  assert.equal(truncated.first,null);
+  assert.deepEqual(truncated.replies,[{duration:30,agent:'Consultora',agentId:'agent'}]);
+
+  assert.equal(workingMinutes(Date.parse('2026-12-04T17:28:00-03:00'),Date.parse('2026-12-07T07:33:00-03:00')),5);
+  assert.equal(workingMinutes(Date.parse('2026-12-09T07:00:00-03:00'),Date.parse('2026-12-09T07:30:00-03:00')),0);
+  assert.equal(workingMinutes(Date.parse('2026-12-09T07:29:00-03:00'),Date.parse('2026-12-09T07:35:00-03:00')),5);
+  assert.equal(workingMinutes(Date.parse('2026-12-09T17:25:00-03:00'),Date.parse('2026-12-09T18:00:00-03:00')),5);
 });
 
 test('resolve setores pelo cadastro de departamentos/usuários, fallback por nome e inclui ociosos em staff',async()=>{
