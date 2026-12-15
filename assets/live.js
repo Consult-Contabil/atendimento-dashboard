@@ -69,6 +69,8 @@ const live = (() => {
     state.sector = 'Todos';
     state.topic = null;
     state.page = 0;
+    state.consultant = null;
+    if (typeof renderConsultantModal === 'function') renderConsultantModal(null);
     $('as-of').textContent = '';
     $('as-of').removeAttribute('datetime');
     $('welcome-message').textContent = 'Entre com a conta Onvio que tem acesso ao Gestta Messenger do escritório.';
@@ -328,6 +330,7 @@ const live = (() => {
       .filter(p => p.chats <= 2)
       .sort((a, b) => a.chats - b.chats || a.name.localeCompare(b.name, 'pt-BR'))
       .map(p => ({
+        id: p.id,
         name: p.name,
         sector: p.sector,
         chats: p.chats,
@@ -361,14 +364,14 @@ const live = (() => {
     $('kpis').innerHTML = [
       kpi('Sem resposta agora', 'notifications_active', 'red', count(pending.length),
         data ? waits.filter(w => w > metrics.limit).length + ' acima de 15 min' : '',
-        'Maior espera útil · ' + mins(waits.length ? Math.max(...waits) : null)),
+        'Maior espera útil · ' + mins(waits.length ? Math.max(...waits) : null), METRIC_HELP.pendingNow),
       kpi('Em atendimento ativo', 'forum', 'green', count(active),
         data ? rows.length + ' abertas visíveis' : '',
-        data ? activeOwners + ' consultores ativos · última hora' : 'Aguardando leitura do Messenger'),
+        data ? activeOwners + ' consultores ativos · última hora' : 'Aguardando leitura do Messenger', METRIC_HELP.activeNow),
       kpi('1ª resposta média (TME)', 'schedule', 'amber', mins(metrics.mean(first)), 'Meta 10 min',
-        data ? 'Mediana ' + mins(metrics.median(first)) + ' · ' + first.length + ' respostas hoje' : 'Aguardando leitura do Messenger'),
+        data ? 'Mediana ' + mins(metrics.median(first)) + ' · ' + first.length + ' respostas hoje' : 'Aguardando leitura do Messenger', METRIC_HELP.firstMean, true),
       kpi('SLA cumprido hoje', 'verified', 'green', replies.length ? num(100 * met / replies.length) + '%' : '—',
-        replies.length ? met + ' de ' + replies.length : '', 'Expediente seg.–sex., 7h30–17h30')
+        replies.length ? met + ' de ' + replies.length : '', 'Expediente seg.–sex., 7h30–17h30', METRIC_HELP.slaToday, true)
     ].join('');
 
     const noOwner = rows.filter(r => !r.ownerId).length;
@@ -388,6 +391,16 @@ const live = (() => {
     for (const key of ['view']) {
       document.querySelectorAll('[data-'+key+']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[key] === state[key])));
     }
+    renderCurrentConsultantModal();
+  }
+
+  function rowTagsHtml(r) {
+    return [
+      r.topic && pill(r.topic, 'neutral'),
+      r.transfers > 0 && pill(r.transfers + ' transf.', 'neutral'),
+      r.transferPending && pill('Transf. sem resposta', 'amber'),
+      r.outsideHours && pill('Fora do horário', 'amber')
+    ].filter(Boolean).join('');
   }
 
   function renderQueue(rows, pending) {
@@ -401,14 +414,10 @@ const live = (() => {
 
     const cells = list.slice(state.page * perPage, (state.page + 1) * perPage).map(r => {
       const {status, statusColor} = rowStatus(r);
-      const tags = [
-        r.topic && pill(r.topic, 'neutral'),
-        r.transfers > 0 && pill(r.transfers + ' transf.', 'neutral'),
-        r.transferPending && pill('Transf. sem resposta', 'amber'),
-        r.outsideHours && pill('Fora do horário', 'amber')
-      ].filter(Boolean).join('');
+      const tags = rowTagsHtml(r);
       const clientCell = '<b>' + esc(r.client) + '</b>' + (tags ? '<div class="tags">' + tags + '</div>' : '');
-      const ownerCell = esc(r.owner ?? 'Sem atendente') + (r.lastAgent && r.lastAgent !== r.owner ? '<small>Último: ' + esc(r.lastAgent) + '</small>' : '');
+      const ownerHtml = r.ownerId ? consultantButton(r.ownerId, r.owner ?? 'Atendente sem nome') : esc('Sem atendente');
+      const ownerCell = ownerHtml + (r.lastAgent && r.lastAgent !== r.owner ? '<small>Último: ' + esc(r.lastAgent) + '</small>' : '');
       return [
         clientCell,
         esc(r.sector ?? 'Sem setor'),
@@ -430,7 +439,7 @@ const live = (() => {
     const cells = shown.map(p => {
       const pct = Math.min(100, Math.round(p.count * 100 / CAPACITY_DEFAULT));
       return [
-        '<div class="person"><span class="avatar">' + esc(initials(p.name)) + '</span><div><b>' + esc(p.name) + '</b></div></div>',
+        '<div class="person"><span class="avatar">' + esc(initials(p.name)) + '</span><div>' + consultantButton(p.id, p.name, '<b>' + esc(p.name) + '</b>') + '</div></div>',
         esc(p.sector ?? 'Sem setor'),
         '<span class="mono">' + p.count + '</span>',
         p.stalled ? pill(p.stalled + ' parados', 'red') : '<span class="mono">0</span>',
@@ -440,6 +449,45 @@ const live = (() => {
     });
     $('team-table').innerHTML = table(['Consultor', 'Setor', 'Em aberto', 'Parados', 'TME hoje', 'Capacidade'], cells, 'Sem registros visíveis neste setor.');
     renderIdlePanel(idle, 'Nenhum consultor livre ou com baixa carga neste setor.');
+  }
+
+  function getConsultantModal(consultant) {
+    if (!data) return null;
+    const all = data.rows ?? [];
+    const staffAll = data.staff ?? [];
+    const person = staffAll.find(p => String(p.id) === String(consultant.id));
+    const chats = all
+      .filter(r => r.ownerId && String(r.ownerId) === String(consultant.id))
+      .sort((a, b) =>
+        Number(b.state === 'pending') - Number(a.state === 'pending') ||
+        (b.wait ?? -1) - (a.wait ?? -1) ||
+        (b.latest ?? -1) - (a.latest ?? -1)
+      );
+    const name = person?.name ?? chats[0]?.owner ?? consultant.name ?? 'Consultor';
+    const sector = person?.sector ?? chats.find(r => r.sector)?.sector ?? 'Sem setor';
+    const pendingCount = chats.filter(r => r.state === 'pending').length;
+    const stalledCount = chats.filter(r => r.state === 'pending' && Number.isFinite(r.wait) && r.wait > metrics.limit).length;
+    const replies = all.flatMap(r => r.replies).filter(r => r.agentId && String(r.agentId) === String(consultant.id)).map(r => r.duration);
+    const rows = chats.map(r => {
+      const {status, statusColor} = rowStatus(r);
+      const tags = rowTagsHtml(r);
+      const lastAgentNote = r.lastAgent && r.lastAgent !== r.owner ? '<small>Último: ' + esc(r.lastAgent) + '</small>' : '';
+      return [
+        '<b>' + esc(r.client) + '</b>' + (tags ? '<div class="tags">' + tags + '</div>' : '') + lastAgentNote,
+        esc(r.sector ?? 'Sem setor'),
+        '<b class="mono">' + waitText(r.wait, r.waitEstimated) + '</b>',
+        pill(status, statusColor)
+      ];
+    });
+    return {
+      name,
+      meta: sector,
+      openCount: chats.length,
+      pendingCount,
+      stalledCount,
+      tme: metrics.mean(replies),
+      rows
+    };
   }
 
   function getTvModel(sector = 'Todos') {
@@ -550,6 +598,7 @@ const live = (() => {
     init,
     render,
     getTvModel,
+    getConsultantModal,
     refreshNow: () => refresh('read'),
     setRefreshInterval,
     getRefreshState: () => ({lastRefreshAt, refreshMs, busy})

@@ -113,7 +113,13 @@
               <div class="panel-head split-wrap">
                 <div>
                   <div class="title-line">
-                    <h2>Conversas deixando de ser atendidas</h2>
+                    <h2 class="title-with-help">
+                      <span>Conversas deixando de ser atendidas</span>
+                      <span class="help-tip">
+                        <button type="button" class="help-btn" aria-label="O que significa Conversas deixando de ser atendidas?" aria-expanded="false">?</button>
+                        <span class="help-bubble" role="tooltip">Fila ordenada da maior espera útil para a menor (seg.–sex., 7h30–17h30). Situação SLA: No prazo (até 9 min), Atenção (10–15 min) e Crítico (&gt; 15 min). "Transf. sem resposta" indica repasse em que o novo responsável ainda não respondeu.</span>
+                      </span>
+                    </h2>
                     <span id="queue-count" class="badge" role="status"></span>
                   </div>
                   <p>Ordenado por maior espera útil · seg. a sex., 7h30 às 17h30.</p>
@@ -133,7 +139,13 @@
             <section class="panel team">
               <div class="panel-head split">
                 <div>
-                  <h2>O que a equipe está atendendo agora</h2>
+                  <h2 class="title-with-help">
+                    <span>O que a equipe está atendendo agora</span>
+                    <span class="help-tip">
+                      <button type="button" class="help-btn" aria-label="O que significa O que a equipe está atendendo agora?" aria-expanded="false">?</button>
+                      <span class="help-bubble" role="tooltip">Mostra conversas em aberto por consultor, quantas estão paradas (&gt; 15 min úteis sem resposta), o TME (tempo médio de resposta de hoje) e a ocupação da capacidade. Clique no nome de um consultor para ver todos os atendimentos dele.</span>
+                    </span>
+                  </h2>
                   <p id="team-description">Carga atual, conversas paradas e TME de hoje por consultor.</p>
                 </div>
                 <span id="team-meta" class="pill neutral mono"></span>
@@ -146,7 +158,13 @@
             <section class="panel topics">
               <div class="panel-head split">
                 <div>
-                  <h2>Assuntos do momento</h2>
+                  <h2 class="title-with-help">
+                    <span>Assuntos do momento</span>
+                    <span class="help-tip help-tip-right">
+                      <button type="button" class="help-btn" aria-label="O que significa Assuntos do momento?" aria-expanded="false">?</button>
+                      <span class="help-bubble" role="tooltip">Temas mais mencionados nas últimas 4h (ou 24h se não houver volume recente). Clique em um assunto para filtrar a fila de atendimento.</span>
+                    </span>
+                  </h2>
                   <p id="topics-period">Últimas 4h · clique para filtrar a fila.</p>
                 </div>
                 <span id="topics-total" class="pill neutral mono">0 msgs</span>
@@ -164,7 +182,13 @@
             <section class="panel idle">
               <div class="panel-head split">
                 <div>
-                  <h2>Sem atendimento ou baixa carga</h2>
+                  <h2 class="title-with-help">
+                    <span>Sem atendimento ou baixa carga</span>
+                    <span class="help-tip help-tip-right">
+                      <button type="button" class="help-btn" aria-label="O que significa Sem atendimento ou baixa carga?" aria-expanded="false">?</button>
+                      <span class="help-bubble" role="tooltip">Consultores ativos sem conversas em aberto (Livre) ou com até 2 conversas ativas (Baixa carga), prontos para receber repasses. Clique no nome para conferir.</span>
+                    </span>
+                  </h2>
                   <p>Consultores livres ou com até 2 conversas ativas.</p>
                 </div>
                 <span id="idle-count" class="pill neutral mono">0 disponíveis</span>
@@ -263,5 +287,26 @@
       <progress id="tv-progress" class="tv-progress" max="100" value="0"></progress>
     </footer>
   </section>
+  <div id="consultant-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="consultant-modal-title" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="person">
+          <span id="consultant-modal-avatar" class="avatar">?</span>
+          <div>
+            <h2 id="consultant-modal-title">Consultor</h2>
+            <p id="consultant-modal-meta"></p>
+          </div>
+        </div>
+        <button id="consultant-modal-close" class="icon-btn" type="button" aria-label="Fechar detalhes do consultor" title="Fechar (Esc)">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="consultant-modal-summary" class="modal-summary"></div>
+      <div id="consultant-modal-body" class="modal-body table-wrap"></div>
+    </div>
+  </div>
 </body>
 </html>
