@@ -11,282 +11,179 @@
   <script defer src="assets/demo.js"></script>
   <script defer src="assets/metrics.js"></script>
   <script defer src="assets/live.js"></script>
-  <script defer src="assets/tv.js"></script>
   <script defer src="assets/dashboard.js"></script>
 </head>
 <body>
-  <div class="app-shell">
-    <aside id="sidebar" class="sidebar" aria-label="Navegação principal">
-      <div class="sidebar-brand">
+  <header class="mast">
+    <div class="wrap mast-inner">
+      <div class="mast-left">
         <div class="identity">
           <span class="brand-icon icon" aria-hidden="true">monitoring</span>
-          <div>
+          <div class="brand-line">
             <h1>ContábilPulse</h1>
-            <p>Atendimento · WhatsApp</p>
+            <span id="source-label" class="pill neutral"><i></i> Dados de exemplo</span>
           </div>
         </div>
-        <span id="source-label" class="pill neutral"><i></i> Dados de exemplo</span>
+        <div class="sectors" id="sectors" role="group" aria-label="Filtrar dashboard por setor"></div>
       </div>
 
-      <nav class="sidebar-nav" aria-label="Modos do painel">
-        <span class="nav-heading">Navegação</span>
-        <button type="button" id="nav-dashboard" class="nav-item" aria-current="page">
-          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="3" y="3" width="7" height="7" rx="1"/>
-            <rect x="14" y="3" width="7" height="7" rx="1"/>
-            <rect x="3" y="14" width="7" height="7" rx="1"/>
-            <rect x="14" y="14" width="7" height="7" rx="1"/>
+      <div class="mast-meta">
+        <button id="slide-pause" class="toggle slide-pause-btn" type="button" aria-pressed="false" title="Pausar ou retomar slides automáticos" hidden>
+          <svg id="slide-icon-pause" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="6" y="4" width="4" height="16"/>
+            <rect x="14" y="4" width="4" height="16"/>
           </svg>
-          <span>Painel de Atendimento</span>
-        </button>
-        <button type="button" id="nav-tv" class="nav-item">
-          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="2" y="4" width="20" height="14" rx="2"/>
-            <path d="M8 21h8M12 18v3"/>
+          <svg id="slide-icon-play" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" hidden>
+            <polygon points="5 3 19 12 5 21 5 3"/>
           </svg>
-          <span>Modo TV</span>
+          <span id="slide-pause-label">Slides</span>
         </button>
-      </nav>
-
-      <div class="sidebar-foot">
-        <label class="theme-control sidebar-theme" title="Alternar modo noturno">
-          <span>Modo noturno</span>
-          <span class="theme-switch">
-            <input id="night-mode" type="checkbox" role="switch">
-            <span class="switch-track" aria-hidden="true"></span>
-          </span>
+        <div id="connection" class="conn-actions" hidden>
+          <button class="toggle" id="connect" type="button">Atualizar agora</button>
+          <button class="toggle nav-danger-btn" id="signout" type="button" hidden>Sair</button>
+        </div>
+        <time id="as-of" class="as-of" datetime="2026-12-09T17:07:00-03:00">09/12 · 17:07</time>
+        <label class="theme-control" title="Alternar modo noturno">
+          <input id="night-mode" type="checkbox" role="switch">
+          <span class="switch-track" aria-hidden="true"></span>
+          <span>Noturno</span>
         </label>
-        <button id="signout" class="nav-item nav-danger" type="button" hidden>
-          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-            <polyline points="16 17 21 12 16 7"/>
-            <line x1="21" y1="12" x2="9" y2="12"/>
-          </svg>
-          <span>Sair da conta</span>
-        </button>
-        <span class="version-tag mono">v0.3.0</span>
-      </div>
-    </aside>
-
-    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
-
-    <div class="app-main">
-      <header class="mast">
-        <div class="wrap mast-inner">
-          <div class="mast-left">
-            <button id="sidebar-toggle" class="icon-btn" type="button" aria-label="Alternar menu lateral" title="Alternar menu lateral">
-              <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <line x1="3" y1="6" x2="21" y2="6"/>
-                <line x1="3" y1="12" x2="21" y2="12"/>
-                <line x1="3" y1="18" x2="21" y2="18"/>
-              </svg>
-            </button>
-            <div class="sectors" id="sectors" role="group" aria-label="Filtrar dashboard por setor"></div>
-          </div>
-
-          <div class="mast-meta">
-            <div id="connection" class="conn-actions" hidden>
-              <button class="toggle" id="connect" type="button">Atualizar agora</button>
-            </div>
-            <time id="as-of" class="as-of" datetime="2026-12-09T17:07:00-03:00">09/12 · 17:07</time>
-          </div>
-        </div>
-      </header>
-
-      <main class="wrap main-wrap">
-        <p id="coverage" class="coverage" role="status" hidden></p>
-
-        <section id="welcome" class="panel welcome" hidden>
-          <h2>Atendimento do escritório</h2>
-          <p id="welcome-message">Entre com a conta Onvio que tem acesso ao Gestta Messenger do escritório.</p>
-          <button id="onvio-login" class="primary-action" type="button">Entrar com Onvio</button>
-        </section>
-
-        <noscript>Ative o JavaScript para exibir o dashboard.</noscript>
-
-        <section id="kpis" class="kpis" aria-label="Indicadores principais"></section>
-        <section id="alerts" class="alerts" aria-label="Alertas operacionais"></section>
-
-        <div class="workspace">
-          <div class="ops-col">
-            <section class="panel queue">
-              <div class="panel-head split-wrap">
-                <div>
-                  <div class="title-line">
-                    <h2 class="title-with-help">
-                      <span>Conversas deixando de ser atendidas</span>
-                      <span class="help-tip">
-                        <button type="button" class="help-btn" aria-label="O que significa Conversas deixando de ser atendidas?" aria-expanded="false">?</button>
-                        <span class="help-bubble" role="tooltip">Fila ordenada da maior espera útil para a menor (seg.–sex., 7h30–17h30). Situação SLA: No prazo (até 9 min), Atenção (10–15 min) e Crítico (&gt; 15 min). "Transf. sem resposta" indica repasse em que o novo responsável ainda não respondeu.</span>
-                      </span>
-                    </h2>
-                    <span id="queue-count" class="badge" role="status"></span>
-                  </div>
-                  <p>Ordenado por maior espera útil · seg. a sex., 7h30 às 17h30.</p>
-                </div>
-                <div class="toolbar">
-                  <div class="segments" role="group" aria-label="Situação das conversas">
-                    <button type="button" data-view="pending" aria-pressed="true">Pendentes</button>
-                    <button type="button" data-view="all" aria-pressed="false">Todas</button>
-                  </div>
-                  <button id="priority" class="toggle" type="button" aria-pressed="false">Prioridade</button>
-                  <button id="clear-topic" class="toggle" type="button" hidden></button>
-                </div>
-              </div>
-              <div id="queue-table" class="table-wrap"></div>
-            </section>
-
-            <section class="panel team">
-              <div class="panel-head split">
-                <div>
-                  <h2 class="title-with-help">
-                    <span>O que a equipe está atendendo agora</span>
-                    <span class="help-tip">
-                      <button type="button" class="help-btn" aria-label="O que significa O que a equipe está atendendo agora?" aria-expanded="false">?</button>
-                      <span class="help-bubble" role="tooltip">Mostra conversas em aberto por consultor, quantas estão paradas (&gt; 15 min úteis sem resposta), o TME (tempo médio de resposta de hoje) e a ocupação da capacidade. Clique no nome de um consultor para ver todos os atendimentos dele.</span>
-                    </span>
-                  </h2>
-                  <p id="team-description">Carga atual, conversas paradas e TME de hoje por consultor.</p>
-                </div>
-                <span id="team-meta" class="pill neutral mono"></span>
-              </div>
-              <div id="team-table" class="table-wrap"></div>
-            </section>
-          </div>
-
-          <aside class="side-col" aria-label="Assuntos e disponibilidade da equipe">
-            <section class="panel topics">
-              <div class="panel-head split">
-                <div>
-                  <h2 class="title-with-help">
-                    <span>Assuntos do momento</span>
-                    <span class="help-tip help-tip-right">
-                      <button type="button" class="help-btn" aria-label="O que significa Assuntos do momento?" aria-expanded="false">?</button>
-                      <span class="help-bubble" role="tooltip">Temas mais mencionados nas últimas 4h (ou 24h se não houver volume recente). Clique em um assunto para filtrar a fila de atendimento.</span>
-                    </span>
-                  </h2>
-                  <p id="topics-period">Últimas 4h · clique para filtrar a fila.</p>
-                </div>
-                <span id="topics-total" class="pill neutral mono">0 msgs</span>
-              </div>
-              <div class="topics-body">
-                <div id="topic-cloud" class="topic-cloud" aria-label="Nuvem de palavras de assuntos"></div>
-                <div class="ranking-subhead">
-                  <h3>Ranking de assuntos (Top 5)</h3>
-                  <span class="mono subnote">Tendência vs. período anterior</span>
-                </div>
-                <div id="topics" class="topic-rank"></div>
-              </div>
-            </section>
-
-            <section class="panel idle">
-              <div class="panel-head split">
-                <div>
-                  <h2 class="title-with-help">
-                    <span>Sem atendimento ou baixa carga</span>
-                    <span class="help-tip help-tip-right">
-                      <button type="button" class="help-btn" aria-label="O que significa Sem atendimento ou baixa carga?" aria-expanded="false">?</button>
-                      <span class="help-bubble" role="tooltip">Consultores ativos sem conversas em aberto (Livre) ou com até 2 conversas ativas (Baixa carga), prontos para receber repasses. Clique no nome para conferir.</span>
-                    </span>
-                  </h2>
-                  <p>Consultores livres ou com até 2 conversas ativas.</p>
-                </div>
-                <span id="idle-count" class="pill neutral mono">0 disponíveis</span>
-              </div>
-              <ul id="idle-list" class="idle-list"></ul>
-            </section>
-          </aside>
-        </div>
-      </main>
-    </div>
-  </div>
-
-  <section id="tv-stage" class="tv-stage" aria-label="Modo TV" hidden>
-    <header class="tv-top">
-      <div class="tv-top-left">
-        <button id="tv-exit" type="button" class="tv-btn" title="Voltar ao Painel (Esc)">
-          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <line x1="19" y1="12" x2="5" y2="12"/>
-            <polyline points="12 19 5 12 12 5"/>
-          </svg>
-          <span>Voltar</span>
-        </button>
-        <strong class="tv-brand">ContábilPulse</strong>
-        <span class="pill green">Modo TV</span>
-      </div>
-
-      <div class="tv-controls">
-        <select id="tv-sector" class="tv-select" aria-label="Filtrar setor na TV"></select>
-
-        <div class="tv-group">
-          <span class="tv-group-label">Slides</span>
-          <select id="tv-speed" class="tv-select" aria-label="Tempo por slide">
-            <option value="8000">8s</option>
-            <option value="12000" selected>12s</option>
-            <option value="15000">15s</option>
-            <option value="20000">20s</option>
-            <option value="30000">30s</option>
-          </select>
-          <button id="tv-pause" type="button" class="tv-btn tv-btn-icon" title="Pausar/Continuar (Espaço)" aria-label="Pausar ou continuar rotação">
-            <svg id="tv-icon-pause" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <rect x="6" y="4" width="4" height="16"/>
-              <rect x="14" y="4" width="4" height="16"/>
-            </svg>
-            <svg id="tv-icon-play" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" hidden>
-              <polygon points="5 3 19 12 5 21 5 3"/>
-            </svg>
-          </button>
-        </div>
-
-        <div class="tv-group">
-          <span id="tv-refresh-label" class="tv-group-label">Dados</span>
-          <select id="tv-refresh" class="tv-select" aria-label="Intervalo de atualização">
-            <option value="60000" selected>1min</option>
-            <option value="120000">2min</option>
-            <option value="300000">5min</option>
-          </select>
-          <button id="tv-refresh-now" type="button" class="tv-btn tv-btn-icon" title="Atualizar agora" aria-label="Atualizar agora">
-            <svg id="tv-icon-refresh" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <polyline points="23 4 23 10 17 10"/>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="tv-top-right">
-        <button id="tv-theme" type="button" class="tv-btn" title="Alternar modo noturno">
-          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-          </svg>
-          <span>Tema</span>
-        </button>
-        <button id="tv-fullscreen" type="button" class="tv-btn" title="Tela cheia (F)">
+        <button id="fullscreen-btn" class="icon-btn" type="button" aria-label="Alternar tela cheia" title="Tela cheia">
           <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <polyline points="15 3 21 3 21 9"/>
             <polyline points="9 21 3 21 3 15"/>
             <line x1="21" y1="3" x2="14" y2="10"/>
             <line x1="3" y1="21" x2="10" y2="14"/>
           </svg>
-          <span>Tela cheia</span>
         </button>
       </div>
-    </header>
+    </div>
+  </header>
 
-    <div id="tv-viewport" class="tv-viewport"></div>
+  <main class="wrap main-wrap">
+    <p id="coverage" class="coverage" role="status" hidden></p>
 
-    <footer class="tv-bottom">
-      <div class="tv-bottom-row">
-        <div id="tv-indicators" class="tv-indicators" role="tablist" aria-label="Slides do Modo TV"></div>
-        <div class="tv-bottom-meta">
-          <span id="tv-refresh-status" class="mono tv-meta"></span>
-          <span id="tv-refresh-badge" class="pill green" hidden>Atualizado</span>
-          <time id="tv-clock" class="mono tv-clock"></time>
-        </div>
+    <section id="welcome" class="panel welcome" hidden>
+      <h2>Atendimento do escritório</h2>
+      <p id="welcome-message">Entre com a conta Onvio que tem acesso ao Gestta Messenger do escritório.</p>
+      <button id="onvio-login" class="primary-action" type="button">Entrar com Onvio</button>
+    </section>
+
+    <noscript>Ative o JavaScript para exibir o dashboard.</noscript>
+
+    <section id="kpis" class="kpis" aria-label="Indicadores principais"></section>
+    <section id="alerts" class="alerts" aria-label="Alertas operacionais"></section>
+
+    <div class="workspace">
+      <div class="ops-col">
+        <section class="panel queue">
+          <div class="panel-head split-wrap">
+            <div>
+              <div class="title-line">
+                <h2 class="title-with-help">
+                  <span>Conversas deixando de ser atendidas</span>
+                  <span class="help-tip">
+                    <button type="button" class="help-btn" aria-label="O que significa Conversas deixando de ser atendidas?" aria-expanded="false">?</button>
+                    <span class="help-bubble" role="tooltip">Fila ordenada da maior espera útil para a menor (seg.–sex., 7h30–17h30). Situação SLA: No prazo (até 9 min), Atenção (10–15 min) e Crítico (&gt; 15 min). "Transf. sem resposta" indica repasse em que o novo responsável ainda não respondeu.</span>
+                  </span>
+                </h2>
+                <span id="queue-count" class="badge" role="status"></span>
+              </div>
+              <p class="panel-sub-optional">Ordenado por maior espera útil · seg. a sex., 7h30 às 17h30.</p>
+            </div>
+            <div class="panel-head-right">
+              <div class="toolbar">
+                <div class="segments" role="group" aria-label="Situação das conversas">
+                  <button type="button" data-view="pending" aria-pressed="true">Pendentes</button>
+                  <button type="button" data-view="all" aria-pressed="false">Todas</button>
+                </div>
+                <button id="priority" class="toggle" type="button" aria-pressed="false">Prioridade</button>
+                <button id="clear-topic" class="toggle" type="button" hidden></button>
+              </div>
+              <div id="queue-slide-ctrl" class="slide-ctrl" data-slide-section="queue" hidden></div>
+            </div>
+          </div>
+          <div id="queue-table" class="table-wrap slide-body"></div>
+          <progress id="queue-progress" class="slide-progress" max="100" value="0" hidden></progress>
+        </section>
+
+        <section class="panel team">
+          <div class="panel-head split">
+            <div>
+              <h2 class="title-with-help">
+                <span>O que a equipe está atendendo agora</span>
+                <span class="help-tip">
+                  <button type="button" class="help-btn" aria-label="O que significa O que a equipe está atendendo agora?" aria-expanded="false">?</button>
+                  <span class="help-bubble" role="tooltip">Mostra conversas em aberto por consultor, quantas estão paradas (&gt; 15 min úteis sem resposta), o TME (tempo médio de resposta de hoje) e a ocupação da capacidade (referência de 10 atendimentos = 100%). Clique no nome de um consultor para ver todos os atendimentos dele.</span>
+                </span>
+              </h2>
+              <p id="team-description" class="panel-sub-optional">Carga atual, conversas paradas e TME de hoje por consultor.</p>
+            </div>
+            <div class="panel-head-right">
+              <span id="team-meta" class="pill neutral mono"></span>
+              <div id="team-slide-ctrl" class="slide-ctrl" data-slide-section="team" hidden></div>
+            </div>
+          </div>
+          <div id="team-table" class="table-wrap slide-body"></div>
+          <progress id="team-progress" class="slide-progress" max="100" value="0" hidden></progress>
+        </section>
       </div>
-      <progress id="tv-progress" class="tv-progress" max="100" value="0"></progress>
-    </footer>
-  </section>
+
+      <aside class="side-col" aria-label="Assuntos e disponibilidade da equipe">
+        <section class="panel topics">
+          <div class="panel-head split">
+            <div>
+              <h2 class="title-with-help">
+                <span>Assuntos do momento</span>
+                <span class="help-tip help-tip-right">
+                  <button type="button" class="help-btn" aria-label="O que significa Assuntos do momento?" aria-expanded="false">?</button>
+                  <span class="help-bubble" role="tooltip">Temas mais mencionados nas últimas 4h (ou 24h se não houver volume recente). Clique em um assunto para filtrar a fila de atendimento.</span>
+                </span>
+              </h2>
+              <p id="topics-period">Últimas 4h · clique para filtrar a fila.</p>
+            </div>
+            <div class="panel-head-right">
+              <span id="topics-total" class="pill neutral mono">0 msgs</span>
+              <div id="topics-slide-ctrl" class="slide-ctrl" data-slide-section="topics" hidden></div>
+            </div>
+          </div>
+          <div class="topics-body">
+            <div id="topic-cloud" class="topic-cloud" aria-label="Nuvem de palavras de assuntos"></div>
+            <div class="ranking-subhead">
+              <h3>Ranking de assuntos (Top 5)</h3>
+              <span class="mono subnote">Tendência vs. período anterior</span>
+            </div>
+            <div id="topics" class="topic-rank slide-body"></div>
+          </div>
+          <progress id="topics-progress" class="slide-progress" max="100" value="0" hidden></progress>
+        </section>
+
+        <section class="panel idle">
+          <div class="panel-head split">
+            <div>
+              <h2 class="title-with-help">
+                <span>Sem atendimento ou baixa carga</span>
+                <span class="help-tip help-tip-right">
+                  <button type="button" class="help-btn" aria-label="O que significa Sem atendimento ou baixa carga?" aria-expanded="false">?</button>
+                  <span class="help-bubble" role="tooltip">Consultores ativos sem conversas em aberto (Livre) ou com até 2 conversas ativas (Baixa carga), prontos para receber repasses. Clique no nome para conferir.</span>
+                </span>
+              </h2>
+              <p class="panel-sub-optional">Consultores livres ou com até 2 conversas ativas.</p>
+            </div>
+            <div class="panel-head-right">
+              <span id="idle-count" class="pill neutral mono">0 disponíveis</span>
+              <div id="idle-slide-ctrl" class="slide-ctrl" data-slide-section="idle" hidden></div>
+            </div>
+          </div>
+          <div id="idle-body" class="idle-body slide-body">
+            <ul id="idle-list" class="idle-list"></ul>
+          </div>
+          <progress id="idle-progress" class="slide-progress" max="100" value="0" hidden></progress>
+        </section>
+      </aside>
+    </div>
+  </main>
+
   <div id="consultant-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="consultant-modal-title" hidden>
     <div class="modal-card">
       <div class="modal-head">

@@ -2,10 +2,9 @@ const live = (() => {
   const mode = typeof desktop !== 'undefined' ? desktop.mode : null;
   const enabled = mode === 'desktop' || mode === 'web';
   const isWeb = mode === 'web';
-  const CAPACITY_DEFAULT = 8;
+  const CAPACITY_DEFAULT = 10;
   let data, timer, busy = false, signedIn = false;
-  let refreshMs = isWeb ? 30_000 : 60_000;
-  let lastRefreshAt = null;
+  const refreshMs = isWeb ? 30_000 : 60_000;
   let consecutiveWebFailures = 0;
 
   function tryWebReload() {
@@ -41,8 +40,6 @@ const live = (() => {
     }
     $('connect').hidden = !data;
     $('connect').disabled = busy;
-    const navTv = $('nav-tv');
-    if (navTv) navTv.disabled = !data;
     for (const node of document.querySelectorAll('#kpis,#alerts,.workspace,#sectors')) node.hidden = !data;
   }
 
@@ -64,29 +61,20 @@ const live = (() => {
   function clearSession() {
     signedIn = false;
     data = null;
-    lastRefreshAt = null;
     desktop.reset();
     state.sector = 'Todos';
     state.topic = null;
-    state.page = 0;
     state.consultant = null;
+    if (typeof sectionSlider !== 'undefined') sectionSlider.resetAll();
     if (typeof renderConsultantModal === 'function') renderConsultantModal(null);
     $('as-of').textContent = '';
     $('as-of').removeAttribute('datetime');
     $('welcome-message').textContent = 'Entre com a conta Onvio que tem acesso ao Gestta Messenger do escritório.';
-    if (typeof tv !== 'undefined' && tv.isActive()) tv.close();
   }
 
   function scheduleNext(delayMs = refreshMs) {
     clearTimeout(timer);
     if (isWeb || signedIn) timer = setTimeout(() => refresh('read'), delayMs);
-  }
-
-  function setRefreshInterval(ms) {
-    const next = Number(ms);
-    if (!Number.isFinite(next) || next < 15_000) return;
-    refreshMs = next;
-    if (!busy && (isWeb || signedIn)) scheduleNext();
   }
 
   async function refresh(action = 'read') {
@@ -110,7 +98,6 @@ const live = (() => {
           return;
         }
         data = payload.snapshot;
-        lastRefreshAt = Date.now();
         $('as-of').dateTime = data.asOf;
         const clockText = new Date(data.asOf).toLocaleTimeString('pt-BR', {
           timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit'
@@ -136,7 +123,6 @@ const live = (() => {
           setCoverage('', false);
         }
         scheduleNext();
-        if (typeof tv !== 'undefined') tv.onDataUpdated();
         return;
       }
 
@@ -171,7 +157,6 @@ const live = (() => {
         }
       );
       desktop.publish?.(data);
-      lastRefreshAt = Date.now();
       $('as-of').dateTime = data.asOf;
       const clockText = new Date(data.asOf).toLocaleTimeString('pt-BR', {
         timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit'
@@ -183,7 +168,6 @@ const live = (() => {
         setCoverage('', false);
       }
       scheduleNext();
-      if (typeof tv !== 'undefined') tv.onDataUpdated();
     } catch (error) {
       if (isWeb) {
         consecutiveWebFailures++;
@@ -407,27 +391,23 @@ const live = (() => {
     const base = state.view === 'pending' ? pending : rows;
     const list = base.filter(r => !state.topic || r.topic === state.topic || (r.topicHits ?? []).some(h => h.topic === state.topic))
       .sort((a, b) => Number(b.state === 'pending') - Number(a.state === 'pending') || (b.wait ?? -1) - (a.wait ?? -1));
-    const perPage = 8;
-    const pages = Math.ceil(list.length / perPage);
-    state.page = Math.max(0, Math.min(state.page, Math.max(0, pages - 1)));
     $('queue-count').textContent = data ? list.length + (list.length === 1 ? ' conversa' : ' conversas') : 'Aguardando leitura';
 
-    const cells = list.slice(state.page * perPage, (state.page + 1) * perPage).map(r => {
+    const cells = list.map(r => {
       const {status, statusColor} = rowStatus(r);
       const tags = rowTagsHtml(r);
-      const clientCell = '<b>' + esc(r.client) + '</b>' + (tags ? '<div class="tags">' + tags + '</div>' : '');
+      const clientCell = '<b class="truncate" title="' + esc(r.client) + '">' + esc(r.client) + '</b>' + (tags ? '<div class="tags">' + tags + '</div>' : '');
       const ownerHtml = r.ownerId ? consultantButton(r.ownerId, r.owner ?? 'Atendente sem nome') : esc('Sem atendente');
-      const ownerCell = ownerHtml + (r.lastAgent && r.lastAgent !== r.owner ? '<small>Último: ' + esc(r.lastAgent) + '</small>' : '');
+      const ownerCell = ownerHtml + (r.lastAgent && r.lastAgent !== r.owner ? '<small class="truncate">Último: ' + esc(r.lastAgent) + '</small>' : '');
       return [
         clientCell,
-        esc(r.sector ?? 'Sem setor'),
+        '<span class="truncate">' + esc(r.sector ?? 'Sem setor') + '</span>',
         ownerCell,
         '<b class="mono">' + waitText(r.wait, r.waitEstimated) + '</b>',
         pill(status, statusColor)
       ];
     });
-    $('queue-table').innerHTML = table(['Cliente / Assunto', 'Setor', 'Responsável', 'Espera útil', 'Situação SLA'], cells,
-      data ? 'Nenhuma conversa nesta seleção.' : 'Aguardando leitura do Messenger.') + pagerHtml(state.page, pages);
+    renderQueuePanel(cells, data ? 'Nenhuma conversa nesta seleção.' : 'Aguardando leitura do Messenger.');
     updateClearTopicButton();
   }
 
@@ -440,14 +420,14 @@ const live = (() => {
       const pct = Math.min(100, Math.round(p.count * 100 / CAPACITY_DEFAULT));
       return [
         '<div class="person"><span class="avatar">' + esc(initials(p.name)) + '</span><div>' + consultantButton(p.id, p.name, '<b>' + esc(p.name) + '</b>') + '</div></div>',
-        esc(p.sector ?? 'Sem setor'),
+        '<span class="truncate">' + esc(p.sector ?? 'Sem setor') + '</span>',
         '<span class="mono">' + p.count + '</span>',
         p.stalled ? pill(p.stalled + ' parados', 'red') : '<span class="mono">0</span>',
         '<span class="mono">' + mins(metrics.mean(p.replies)) + '</span>',
         '<div class="capacity"><progress max="' + CAPACITY_DEFAULT + '" value="' + p.count + '"></progress><span class="mono">' + pct + '%</span></div>'
       ];
     });
-    $('team-table').innerHTML = table(['Consultor', 'Setor', 'Em aberto', 'Parados', 'TME hoje', 'Capacidade'], cells, 'Sem registros visíveis neste setor.');
+    renderTeamPanel(cells, 'Sem registros visíveis neste setor.');
     renderIdlePanel(idle, 'Nenhum consultor livre ou com baixa carga neste setor.');
   }
 
@@ -490,117 +470,10 @@ const live = (() => {
     };
   }
 
-  function getTvModel(sector = 'Todos') {
-    const all = data?.rows ?? [];
-    const staffAll = data?.staff ?? [];
-    const sectors = listSectors(all, staffAll);
-    const targetSector = sectors.includes(sector) ? sector : 'Todos';
-    const rows = all.filter(r => targetSector === 'Todos' || r.sector === targetSector);
-    const pending = rows.filter(r => r.state === 'pending').sort((a, b) => (b.wait ?? -1) - (a.wait ?? -1));
-    const waits = pending.map(r => r.wait).filter(Number.isFinite);
-    const first = rows.map(r => r.first).filter(Number.isFinite);
-    const replies = rows.flatMap(r => r.replies);
-    const slaMet = replies.filter(r => r.duration <= metrics.limit).length;
-    const slaTotal = replies.length;
-    const now = Date.parse(data?.asOf);
-    const activeCount = rows.filter(r => Number.isFinite(r.latest) && r.latest <= now && r.latest >= now - 3_600_000).length;
-    const activeConsultants = new Set(rows.map(r => r.ownerId).filter(Boolean)).size;
-
-    const sectorMap = new Map();
-    const sourceRows = targetSector === 'Todos' ? all : rows;
-    for (const r of sourceRows) {
-      const key = r.sector ?? 'Sem setor';
-      if (!sectorMap.has(key)) sectorMap.set(key, {sector: key, open: 0, pending: 0, late: 0, unknownWait: 0});
-      const entry = sectorMap.get(key);
-      entry.open++;
-      if (r.state === 'pending') {
-        entry.pending++;
-        if (!Number.isFinite(r.wait)) entry.unknownWait++;
-        else if (r.wait > metrics.limit) entry.late++;
-      }
-    }
-    const sectorSummary = [...sectorMap.values()].sort((a, b) => b.pending - a.pending || b.open - a.open || a.sector.localeCompare(b.sector, 'pt-BR'));
-
-    const {shown, idle} = buildTeamAndIdle(rows, all, staffAll, targetSector);
-    const team = shown.map(p => ({
-      name: p.name,
-      sector: p.sector ?? 'Sem setor',
-      open: p.count,
-      stalled: p.stalled,
-      tme: metrics.mean(p.replies),
-      capacity: CAPACITY_DEFAULT,
-      pct: Math.min(100, Math.round(p.count * 100 / CAPACITY_DEFAULT))
-    }));
-
-    const topicsRaw = computeTopics(rows, now);
-    const topics = {
-      periodLabel: topicsRaw.periodLabel.replace(' · clique para filtrar a fila.', ''),
-      showTrend: topicsRaw.showTrend,
-      totalMessages: topicsRaw.totalMessages,
-      items: topicsRaw.items.map(t => ({
-        topic: t.topic,
-        messages: t.messages,
-        conversations: t.conversations.size,
-        previous: t.previous
-      }))
-    };
-
-    const outsideHours = rows.filter(r => r.outsideHours).length;
-    const third = thirdSignal(pending, waits, outsideHours);
-
-    return {
-      sectors,
-      kpis: {
-        pendingCount: pending.length,
-        lateCount: waits.filter(w => w > metrics.limit).length,
-        maxWait: waits.length ? Math.max(...waits) : null,
-        activeCount,
-        openCount: rows.length,
-        activeConsultants,
-        firstMean: metrics.mean(first),
-        firstMedian: metrics.median(first),
-        firstCount: first.length,
-        slaPct: slaTotal ? Math.round(100 * slaMet / slaTotal) : null,
-        slaMet,
-        slaTotal
-      },
-      signals: {
-        noOwner: rows.filter(r => !r.ownerId).length,
-        awaitingClient: rows.filter(r => r.state === 'answered').length,
-        thirdTitle: third.title,
-        thirdSub: third.sub
-      },
-      queue: pending.map(r => {
-        const {status, statusColor} = rowStatus(r);
-        return {
-          client: r.client,
-          topic: r.topic,
-          sector: r.sector ?? 'Sem setor',
-          owner: r.owner ?? 'Sem atendente',
-          wait: r.wait,
-          waitEstimated: Boolean(r.waitEstimated),
-          transferPending: Boolean(r.transferPending),
-          status,
-          statusColor,
-          transfers: r.transfers,
-          outsideHours: r.outsideHours
-        };
-      }),
-      sectorSummary,
-      team,
-      idle,
-      topics
-    };
-  }
-
   return {
     enabled,
     init,
     render,
-    getTvModel,
-    getConsultantModal,
-    refreshNow: () => refresh('read'),
-    setRefreshInterval,
-    getRefreshState: () => ({lastRefreshAt, refreshMs, busy})
+    getConsultantModal
   };
 })();

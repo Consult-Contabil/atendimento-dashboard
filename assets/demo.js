@@ -3,14 +3,14 @@
 const demo = (() => {
   const now = 17 * 60 + 7;
   const staff = [
-    ['Rafael Mendes', 'Fiscal', 6, 'Online'],
-    ['Camila Duarte', 'Dep. Pessoal', 5, 'Online'],
-    ['Juliana Costa', 'Contábil', 5, 'Online'],
-    ['Lucas Silveira', 'Societário', 4, 'Online'],
-    ['Mariana Rocha', 'Fiscal', 4, 'Online'],
-    ['Bruno Almeida', 'Dep. Pessoal', 4, 'Em pausa'],
-    ['Fernanda Lima', 'Contábil', 4, 'Online'],
-    ['Tiago Ferreira', 'Fiscal', 4, 'Online']
+    ['Rafael Mendes', 'Fiscal', 10, 'Online'],
+    ['Camila Duarte', 'Dep. Pessoal', 10, 'Online'],
+    ['Juliana Costa', 'Contábil', 10, 'Online'],
+    ['Lucas Silveira', 'Societário', 10, 'Online'],
+    ['Mariana Rocha', 'Fiscal', 10, 'Online'],
+    ['Bruno Almeida', 'Dep. Pessoal', 10, 'Em pausa'],
+    ['Fernanda Lima', 'Contábil', 10, 'Online'],
+    ['Tiago Ferreira', 'Fiscal', 10, 'Online']
   ].map(([name, sector, capacity, presence], id) => ({id, name, sector, capacity, presence}));
   const clients = [
     ['Metalúrgica Horizonte', 'Fiscal', 'Guia DAS', 'Guia DAS vencendo hoje e o portal deu erro ao gerar.'],

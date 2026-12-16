@@ -1,6 +1,6 @@
 # ContábilPulse · Atendimento
 
-Aplicativo desktop em **Tauri 2** para monitoramento operacional do atendimento WhatsApp via **Gestta / Onvio Messenger**, projetado para uso diário de gestão e exibição contínua em **Modo TV** no escritório.
+Aplicativo desktop em **Tauri 2** e servidor web Docker para monitoramento operacional do atendimento WhatsApp via **Gestta / Onvio Messenger**, projetado para exibição completa em tela única sem rolagem.
 
 ---
 
@@ -13,23 +13,12 @@ Aplicativo desktop em **Tauri 2** para monitoramento operacional do atendimento 
   - *1ª resposta média (TME)* (meta de 10 min úteis, acompanhada de mediana e volume do dia)
   - *SLA cumprido hoje* (percentual e contagem de pedidos respondidos em até 15 min úteis)
 - **Sinais operacionais:** conversas sem atendente, aguardando retorno do cliente, contatos fora do expediente e pendências sem início conhecido.
-- **Conversas deixando de ser atendidas:** tabela ordenável por espera útil, alternância entre *Pendentes* e *Todas*, paginação e filtro clicável por assunto.
+- **Exibição em tela única (`100dvh`):** em monitores desktop, todo o painel se ajusta automaticamente à altura da tela sem barra de rolagem ou seções cortadas, com botão de tela cheia no cabeçalho.
+- **Conversas deixando de ser atendidas:** tabela ordenável por espera útil, alternância entre *Pendentes* e *Todas*, filtro clicável por assunto e rotação automática estilo slide quando houver mais itens que o espaço visível da seção.
 - **Divisão por setor:** filtros no topo abastecidos pelos cadastros de departamentos e usuários do Messenger (com *fallback* para o padrão `"Nome - Setor"` e `"Recepção"`).
-- **Equipe e disponibilidade:** carga atual, conversas paradas (`> 15 min`), TME de hoje, barra de capacidade (`8` chats como referência padrão) e lista **Sem atendimento ou baixa carga** (`Livre` ou até `2` chats).
+- **Equipe e disponibilidade:** carga atual, conversas paradas (`> 15 min`), TME de hoje, barra de capacidade (`10` chats como referência padrão) e lista **Sem atendimento ou baixa carga** (`Livre` ou até `2` chats), também com slides automáticos internos quando necessário e pausa automática ao passar o mouse, abrir modal ou pausar no cabeçalho.
 - **Assuntos do momento:** nuvem de temas clicável e ranking Top 5 (janela das últimas 4h com *fallback* para 24h), classificados localmente por palavras-chave contábeis.
 - **Modo claro e noturno:** acompanha o tema do sistema na primeira abertura e salva a preferência do usuário.
-
-### Modo TV
-Acessível pelo menu lateral esquerdo (inspirado no Gestta App), pensado para exibição em tela cheia sem rolagem:
-
-1. **01 · Visão Geral** — 4 KPIs ampliados, indicador circular do SLA e faixa de sinais operacionais.
-2. **02 · Fila de Atenção** — até 7 pendências mais críticas ordenadas por espera útil (ou aviso *"Fila em dia"* quando zerada).
-3. **03 · Equipe e Setores** — resumo por setor, consultores com maior carga e grade de disponíveis agora.
-4. **04 · Assuntos do Momento** — nuvem de temas em destaque e ranking Top 5 com tendência.
-
-**Controles e atalhos no Modo TV:**
-- Seletor de setor, velocidade dos slides (`8s`, `12s`, `15s`, `20s`, `30s`), intervalo de atualização (`1min`, `2min`, `5min`), atualização manual, alternância de tema e relógio ao vivo.
-- Teclado: `Espaço` (pausar/continuar), `←` / `→` (trocar slide), `F` (tela cheia) e `Esc` (voltar ao painel).
 
 ### Modo demonstração (navegador)
 Abrir [index.html](index.html) diretamente no navegador carrega dados fictícios em memória (`assets/demo.js`) para validação visual sem depender de login no Onvio.
@@ -56,16 +45,15 @@ Abrir [index.html](index.html) diretamente no navegador carrega dados fictícios
 ### Estrutura do projeto
 
 ```text
-├── index.html                  # Estrutura do Painel de Atendimento e do Modo TV
+├── index.html                  # Estrutura em tela única do Painel de Atendimento
 ├── Dockerfile                  # Imagem Node 22 Alpine não-root (UID 10002)
 ├── docker-compose.yml          # Pilha VPS (app + cloudflared via --token-file, sem portas expostas)
 ├── docker-compose.local.yml    # Override para validação local em Docker (127.0.0.1:4318)
 ├── .env.example                # Variáveis de ambiente da VPS (CF_ACCESS_*, ONVIO_TOKEN_DIR, etc.)
 ├── assets/
-│   ├── dashboard.css           # Tema claro/noturno, menu lateral, grade Stitch e Modo TV
-│   ├── dashboard.js            # Estado, renderização demo e navegação lateral
-│   ├── live.js                 # Integração ao vivo, atualização automática e modelo TV
-│   ├── tv.js                   # Controlador dos 4 slides rotativos e atalhos
+│   ├── dashboard.css           # Tema claro/noturno, layout 100dvh sem rolagem e slides por seção
+│   ├── dashboard.js            # Estado, controlador de slides, renderização demo e modal
+│   ├── live.js                 # Integração ao vivo e atualização automática
 │   ├── metrics.js              # Cálculos de média, mediana e minutos úteis (demo)
 │   ├── demo.js                 # Amostra fictícia para pré-visualização no navegador
 │   ├── bridge.js               # Ponte IPC (Tauri) e leitor web (/api/snapshot)
