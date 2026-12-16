@@ -24,10 +24,12 @@ const METRIC_HELP = {
   slaToday: 'SLA (Acordo de Nível de Serviço) é o prazo-alvo de até 15 min úteis para responder cada pedido do cliente. Mostra quantas respostas de hoje ficaram dentro desse prazo.'
 };
 
+const HELP_SVG = '<svg class="help-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.8 5.9a2.2 2.2 0 1 1 3.4 1.85c-.75.5-1.2 1-1.2 1.95"/><circle cx="8" cy="12.1" r=".9" fill="currentColor" stroke="none"/></svg>';
+
 function helpTip(label, text, alignRight = false) {
   if (!text) return '';
   return '<span class="help-tip' + (alignRight ? ' help-tip-right' : '') + '">' +
-    '<button type="button" class="help-btn" aria-label="O que significa ' + esc(label) + '?" aria-expanded="false">?</button>' +
+    '<button type="button" class="help-btn" aria-label="O que significa ' + esc(label) + '?" aria-expanded="false">' + HELP_SVG + '</button>' +
     '<span class="help-bubble" role="tooltip">' + esc(text) + '</span></span>';
 }
 
@@ -51,10 +53,10 @@ const sectionSlider = (() => {
   const SLIDE_INTERVAL_MS = 10_000;
   const PROGRESS_TICK_MS = 100;
   const CONFIG = {
-    queue: {bodyId: 'queue-table', ctrlId: 'queue-slide-ctrl', progressId: 'queue-progress', panelSelector: '.panel.queue', isTable: true, defaultRowHeight: 46, fallbackPerPage: 6},
-    team: {bodyId: 'team-table', ctrlId: 'team-slide-ctrl', progressId: 'team-progress', panelSelector: '.panel.team', isTable: true, defaultRowHeight: 36, fallbackPerPage: 6},
-    topics: {bodyId: 'topics', ctrlId: 'topics-slide-ctrl', progressId: 'topics-progress', panelSelector: '.panel.topics', isTable: false, defaultRowHeight: 38, fallbackPerPage: 5},
-    idle: {bodyId: 'idle-body', listId: 'idle-list', ctrlId: 'idle-slide-ctrl', progressId: 'idle-progress', panelSelector: '.panel.idle', isTable: false, defaultRowHeight: 40, fallbackPerPage: 6}
+    queue: {bodyId: 'queue-table', ctrlId: 'queue-slide-ctrl', progressId: 'queue-progress', panelSelector: '.panel.queue', isTable: true, defaultRowHeight: 58, fallbackPerPage: 6},
+    team: {bodyId: 'team-table', ctrlId: 'team-slide-ctrl', progressId: 'team-progress', panelSelector: '.panel.team', isTable: true, defaultRowHeight: 48, fallbackPerPage: 6},
+    topics: {bodyId: 'topics', ctrlId: 'topics-slide-ctrl', progressId: 'topics-progress', panelSelector: '.panel.topics', isTable: false, defaultRowHeight: 50, fallbackPerPage: 5},
+    idle: {bodyId: 'idle-body', listId: 'idle-list', ctrlId: 'idle-slide-ctrl', progressId: 'idle-progress', panelSelector: '.panel.idle', isTable: false, defaultRowHeight: 52, fallbackPerPage: 6}
   };
 
   const sections = {};
@@ -354,7 +356,7 @@ function kpi(label, symbol, color, value, detail, note, help = '', alignRight = 
 
 function renderAlertsStrip(signals) {
   $('alerts').innerHTML = signals.map(([symbol, color, title, description]) =>
-    '<div>'+icon(symbol, color)+'<div><b>'+title+'</b><p>'+description+'</p></div></div>').join('');
+    '<div title="' + esc(description) + '">' + icon(symbol, color) + '<div><b>' + title + '</b></div></div>').join('');
 }
 
 function updateClearTopicButton() {
@@ -383,10 +385,9 @@ function renderTeamPanel(rows, emptyText) {
   });
 }
 
-function renderTopicsPanel(rows, periodLabel, showTrend = true) {
+function renderTopicsPanel(rows, periodTag, showTrend = true) {
   const total = rows.reduce((n, t) => n + t.messages, 0);
-  $('topics-period').textContent = periodLabel;
-  $('topics-total').textContent = total + ' msgs';
+  $('topics-total').textContent = (periodTag ? periodTag + ' · ' : '') + total + ' msgs';
 
   if (!rows.length) {
     $('topic-cloud').innerHTML = '<p class="empty">Sem assuntos identificados neste período.</p>';
@@ -450,15 +451,16 @@ function renderIdlePanel(items, emptyText) {
 function overview(d) {
   const late = d.pending.filter(s => s.wait > metrics.limit).length;
   const active = d.open.filter(s => s.lastMessage >= demo.now - 60).length;
+  const activeConsultants = new Set(d.open.map(s => s.owner).filter(id => id !== null)).size;
   const avg = metrics.mean(d.firstToday), yesterday = metrics.mean(d.previous);
   const diff = avg === null || yesterday === null ? null : avg - yesterday;
   const delta = diff === null ? 'Sem comparação' : diff === 0 ? 'Igual a ontem' : mins(Math.abs(diff))+(diff < 0 ? ' mais rápida' : ' mais lenta')+' que ontem';
   const met = d.responses.filter(r => r.minutes <= metrics.limit).length;
   $('kpis').innerHTML = [
-    kpi('Sem resposta agora','notifications_active','red',d.pending.length,late+' acima de 15 min','Maior espera útil · '+mins(d.pending.length ? Math.max(...d.pending.map(s=>s.wait)) : null), METRIC_HELP.pendingNow),
-    kpi('Em atendimento ativo','forum','green',active,d.people.filter(p=>p.presence === 'Online').length+' online','Conversas abertas com troca na última hora', METRIC_HELP.activeNow),
+    kpi('Sem resposta agora','notifications_active','red',d.pending.length,late+' acima de 15 min','Maior espera · '+mins(d.pending.length ? Math.max(...d.pending.map(s=>s.wait)) : null), METRIC_HELP.pendingNow),
+    kpi('Em atendimento ativo','forum','green',active,d.people.filter(p=>p.presence === 'Online').length+' online',activeConsultants+' consultores ativos', METRIC_HELP.activeNow),
     kpi('1ª resposta média (TME)','schedule','amber',mins(avg),'Meta 10 min','Mediana '+mins(metrics.median(d.firstToday))+' · '+delta, METRIC_HELP.firstMean, true),
-    kpi('SLA cumprido hoje','verified','green',d.responses.length ? num(met*100/d.responses.length)+'%' : '—',met+' de '+d.responses.length,'Expediente seg.–sex., 7h30–17h30', METRIC_HELP.slaToday, true)
+    kpi('SLA cumprido hoje','verified','green',d.responses.length ? num(met*100/d.responses.length)+'%' : '—',met+' de '+d.responses.length,'Meta: até 15 min úteis', METRIC_HELP.slaToday, true)
   ].join('');
   renderAlertsStrip([
     ['person_off','red',d.open.filter(s=>s.owner===null).length+' sem atendente','Conversas abertas sem responsável'],
@@ -480,7 +482,7 @@ function queue(d) {
     const tags = [pill(c.topic, 'neutral'), s.priority && pill('Prioridade','amber'), s.friction && pill('Atrito','red'),
       d.contacts.get(s.client)>1 && pill('Recontato','neutral')].filter(Boolean).join('');
     const ownerHtml = owner ? consultantButton(owner.id, owner.name) : esc('Sem atendente');
-    return ['<b class="truncate" title="'+esc(c.name)+'">'+esc(c.name)+'</b><span class="excerpt truncate" title="'+esc(c.excerpt)+'">'+esc(c.excerpt)+'</span><div class="tags">'+tags+'</div>',
+    return ['<b class="truncate" title="'+esc(c.name)+'">'+esc(c.name)+'</b><div class="tags">'+tags+'</div>',
       '<span class="truncate">'+esc(c.sector)+'</span>',
       ownerHtml+(s.transfers ? '<small class="truncate">'+s.transfers+' transf.</small>' : ''),
       '<b class="mono">'+mins(s.wait)+'</b>',
@@ -632,7 +634,7 @@ function render() {
   const d = metrics.forSector(state.sector);
   overview(d);
   queue(d);
-  renderTopicsPanel(d.rows, 'Últimas 4h · clique para filtrar a fila.', true);
+  renderTopicsPanel(d.rows, '4h', true);
   team(d);
   for (const key of ['sector','view']) document.querySelectorAll('[data-'+key+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[key]===state[key])));
   $('priority').setAttribute('aria-pressed', String(state.priority));

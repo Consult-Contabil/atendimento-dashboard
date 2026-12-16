@@ -241,7 +241,7 @@ const live = (() => {
 
   function computeTopics(rows, now) {
     if (!Number.isFinite(now)) {
-      return {periodLabel: 'Últimas 4h · clique para filtrar a fila.', showTrend: true, items: [], totalMessages: 0};
+      return {periodTag: '4h', showTrend: true, items: [], totalMessages: 0};
     }
     const fourHours = 4 * 3_600_000;
     const dayMs = 24 * 3_600_000;
@@ -269,7 +269,7 @@ const live = (() => {
     const useRecent = recent.length > 0;
     const items = useRecent ? recent : aggregate(now - dayMs, null);
     return {
-      periodLabel: useRecent ? 'Últimas 4h · clique para filtrar a fila.' : 'Últimas 24h · clique para filtrar a fila.',
+      periodTag: useRecent ? '4h' : '24h',
       showTrend: useRecent,
       items,
       totalMessages: items.reduce((n, t) => n + t.messages, 0)
@@ -348,14 +348,14 @@ const live = (() => {
     $('kpis').innerHTML = [
       kpi('Sem resposta agora', 'notifications_active', 'red', count(pending.length),
         data ? waits.filter(w => w > metrics.limit).length + ' acima de 15 min' : '',
-        'Maior espera útil · ' + mins(waits.length ? Math.max(...waits) : null), METRIC_HELP.pendingNow),
+        'Maior espera · ' + mins(waits.length ? Math.max(...waits) : null), METRIC_HELP.pendingNow),
       kpi('Em atendimento ativo', 'forum', 'green', count(active),
         data ? rows.length + ' abertas visíveis' : '',
-        data ? activeOwners + ' consultores ativos · última hora' : 'Aguardando leitura do Messenger', METRIC_HELP.activeNow),
+        data ? activeOwners + ' consultores ativos' : 'Aguardando leitura', METRIC_HELP.activeNow),
       kpi('1ª resposta média (TME)', 'schedule', 'amber', mins(metrics.mean(first)), 'Meta 10 min',
-        data ? 'Mediana ' + mins(metrics.median(first)) + ' · ' + first.length + ' respostas hoje' : 'Aguardando leitura do Messenger', METRIC_HELP.firstMean, true),
+        data ? 'Mediana ' + mins(metrics.median(first)) + ' · ' + first.length + ' respostas' : 'Aguardando leitura', METRIC_HELP.firstMean, true),
       kpi('SLA cumprido hoje', 'verified', 'green', replies.length ? num(100 * met / replies.length) + '%' : '—',
-        replies.length ? met + ' de ' + replies.length : '', 'Expediente seg.–sex., 7h30–17h30', METRIC_HELP.slaToday, true)
+        replies.length ? met + ' de ' + replies.length : '', 'Meta: até 15 min úteis', METRIC_HELP.slaToday, true)
     ].join('');
 
     const noOwner = rows.filter(r => !r.ownerId).length;
@@ -371,7 +371,7 @@ const live = (() => {
     renderQueue(rows, pending);
     renderTeam(rows, all, staffAll);
     const topicsData = computeTopics(rows, now);
-    renderTopicsPanel(topicsData.items, topicsData.periodLabel, topicsData.showTrend);
+    renderTopicsPanel(topicsData.items, topicsData.periodTag, topicsData.showTrend);
     for (const key of ['view']) {
       document.querySelectorAll('[data-'+key+']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[key] === state[key])));
     }

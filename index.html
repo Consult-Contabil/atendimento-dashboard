@@ -83,13 +83,17 @@
                 <h2 class="title-with-help">
                   <span>Conversas deixando de ser atendidas</span>
                   <span class="help-tip">
-                    <button type="button" class="help-btn" aria-label="O que significa Conversas deixando de ser atendidas?" aria-expanded="false">?</button>
+                    <button type="button" class="help-btn" aria-label="O que significa Conversas deixando de ser atendidas?" aria-expanded="false">
+                      <svg class="help-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5.8 5.9a2.2 2.2 0 1 1 3.4 1.85c-.75.5-1.2 1-1.2 1.95"/>
+                        <circle cx="8" cy="12.1" r=".9" fill="currentColor" stroke="none"/>
+                      </svg>
+                    </button>
                     <span class="help-bubble" role="tooltip">Fila ordenada da maior espera útil para a menor (seg.–sex., 7h30–17h30). Situação SLA: No prazo (até 9 min), Atenção (10–15 min) e Crítico (&gt; 15 min). "Transf. sem resposta" indica repasse em que o novo responsável ainda não respondeu.</span>
                   </span>
                 </h2>
                 <span id="queue-count" class="badge" role="status"></span>
               </div>
-              <p class="panel-sub-optional">Ordenado por maior espera útil · seg. a sex., 7h30 às 17h30.</p>
             </div>
             <div class="panel-head-right">
               <div class="toolbar">
@@ -111,13 +115,17 @@
           <div class="panel-head split">
             <div>
               <h2 class="title-with-help">
-                <span>O que a equipe está atendendo agora</span>
+                <span>Carga por consultor</span>
                 <span class="help-tip">
-                  <button type="button" class="help-btn" aria-label="O que significa O que a equipe está atendendo agora?" aria-expanded="false">?</button>
+                  <button type="button" class="help-btn" aria-label="O que significa Carga por consultor?" aria-expanded="false">
+                    <svg class="help-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5.8 5.9a2.2 2.2 0 1 1 3.4 1.85c-.75.5-1.2 1-1.2 1.95"/>
+                      <circle cx="8" cy="12.1" r=".9" fill="currentColor" stroke="none"/>
+                    </svg>
+                  </button>
                   <span class="help-bubble" role="tooltip">Mostra conversas em aberto por consultor, quantas estão paradas (&gt; 15 min úteis sem resposta), o TME (tempo médio de resposta de hoje) e a ocupação da capacidade (referência de 10 atendimentos = 100%). Clique no nome de um consultor para ver todos os atendimentos dele.</span>
                 </span>
               </h2>
-              <p id="team-description" class="panel-sub-optional">Carga atual, conversas paradas e TME de hoje por consultor.</p>
             </div>
             <div class="panel-head-right">
               <span id="team-meta" class="pill neutral mono"></span>
@@ -136,11 +144,15 @@
               <h2 class="title-with-help">
                 <span>Assuntos do momento</span>
                 <span class="help-tip help-tip-right">
-                  <button type="button" class="help-btn" aria-label="O que significa Assuntos do momento?" aria-expanded="false">?</button>
+                  <button type="button" class="help-btn" aria-label="O que significa Assuntos do momento?" aria-expanded="false">
+                    <svg class="help-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5.8 5.9a2.2 2.2 0 1 1 3.4 1.85c-.75.5-1.2 1-1.2 1.95"/>
+                      <circle cx="8" cy="12.1" r=".9" fill="currentColor" stroke="none"/>
+                    </svg>
+                  </button>
                   <span class="help-bubble" role="tooltip">Temas mais mencionados nas últimas 4h (ou 24h se não houver volume recente). Clique em um assunto para filtrar a fila de atendimento.</span>
                 </span>
               </h2>
-              <p id="topics-period">Últimas 4h · clique para filtrar a fila.</p>
             </div>
             <div class="panel-head-right">
               <span id="topics-total" class="pill neutral mono">0 msgs</span>
@@ -149,10 +161,6 @@
           </div>
           <div class="topics-body">
             <div id="topic-cloud" class="topic-cloud" aria-label="Nuvem de palavras de assuntos"></div>
-            <div class="ranking-subhead">
-              <h3>Ranking de assuntos (Top 5)</h3>
-              <span class="mono subnote">Tendência vs. período anterior</span>
-            </div>
             <div id="topics" class="topic-rank slide-body"></div>
           </div>
           <progress id="topics-progress" class="slide-progress" max="100" value="0" hidden></progress>
@@ -162,13 +170,17 @@
           <div class="panel-head split">
             <div>
               <h2 class="title-with-help">
-                <span>Sem atendimento ou baixa carga</span>
+                <span>Equipe disponível</span>
                 <span class="help-tip help-tip-right">
-                  <button type="button" class="help-btn" aria-label="O que significa Sem atendimento ou baixa carga?" aria-expanded="false">?</button>
+                  <button type="button" class="help-btn" aria-label="O que significa Equipe disponível?" aria-expanded="false">
+                    <svg class="help-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5.8 5.9a2.2 2.2 0 1 1 3.4 1.85c-.75.5-1.2 1-1.2 1.95"/>
+                      <circle cx="8" cy="12.1" r=".9" fill="currentColor" stroke="none"/>
+                    </svg>
+                  </button>
                   <span class="help-bubble" role="tooltip">Consultores ativos sem conversas em aberto (Livre) ou com até 2 conversas ativas (Baixa carga), prontos para receber repasses. Clique no nome para conferir.</span>
                 </span>
               </h2>
-              <p class="panel-sub-optional">Consultores livres ou com até 2 conversas ativas.</p>
             </div>
             <div class="panel-head-right">
               <span id="idle-count" class="pill neutral mono">0 disponíveis</span>
